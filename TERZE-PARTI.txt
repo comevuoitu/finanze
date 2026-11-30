@@ -1,0 +1,10 @@
+Software di terze parti usato da Finanze / Third-party software used by Finanze
+
+lib/exceljs.min.js
+  ExcelJS, https://github.com/exceljs/exceljs
+  MIT License, Copyright (c) 2014-2019 Guyon Roche
+  La licenza MIT è compatibile con la GPL-3.0 / The MIT License is compatible with the GPL-3.0.
+
+Carattere Manrope / Manrope font
+  Caricato da Google Fonts / Loaded from Google Fonts.
+  SIL Open Font License 1.1

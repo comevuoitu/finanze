@@ -2,6 +2,29 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+2.4.1 (30/11/2026)
+- Guida: installazione passo per passo su iPhone e iPad, Android, Mac e Windows, con i browser consigliati e come disinstallare.
+Script Google: non cambia (resta la 2.2).
+
+2.4 (30/11/2026)
+- Sul computer: da 1000 pixel di larghezza le sezioni stanno in una barra a sinistra con il pulsante "Nuovo movimento" in cima, i moduli si aprono al centro, i grafici usano tutta la larghezza con il testo alla sua misura, le righe reagiscono al mouse.
+- Scorciatoie da tastiera: N nuovo, / ricerca, 1-4 sezioni, Esc chiude. Il modulo aperto prende il cursore e, chiuso, lo restituisce.
+- Sul telefono non cambia niente.
+Script Google: non cambia (resta la 2.2).
+
+2.3.1 (29/11/2026)
+- Guida riscritta per chi usa l'app a questo indirizzo: da dove partire (link di invito oppure i propri dati), i quattro passi, senza la parte su come pubblicare una propria copia.
+- Lo script da copiare è nell'app, nel file script-google.txt, senza chiave: non serve più ricevere un file.
+- Aggiunta la licenza: GNU GPL versione 3 (file LICENSE), con l'elenco delle librerie di altri in TERZE-PARTI.txt.
+Script Google: non cambia (resta la 2.2).
+
+2.3 (27/11/2026)
+- Spese comuni nei Movimenti: va un'uscita di tutto quello che hai pagato tu, non solo la tua parte, come succede sul conto.
+- Pagamenti registrati nei Movimenti: se ti restituiscono soldi è un'entrata (categoria proposta "Rimborsi"), se li restituisci tu è un'uscita; scegli categoria, sottocategoria e conto. Prima erano giroconti.
+- I movimenti creati da un gruppo con la data di oggi prendono l'ora attuale, così contano sul saldo del conto anche se l'hai appena corretto.
+- I movimenti già registrati restano come sono.
+Script Google: non cambia (resta la 2.2).
+
 2.2 (27/11/2026)
 - Conti che seguono i movimenti: in Liquidità scrivi una volta il saldo vero di un conto e scegli quali modi di pagamento passano da lì; entrate, uscite, giroconti, acquisti di titoli e depositi pagati da quel conto aggiornano il saldo, e quindi la liquidità e il patrimonio. Scrivendo di nuovo il saldo vero l'app mostra la differenza e riparte da lì, senza contare niente due volte. Pagina di ogni conto con i suoi movimenti.
 - Nuovo tipo di movimento: Giroconto, tra due conti (per esempio un prelievo). Non entra in entrate, uscite e statistiche. Due voci speciali: "Spese comuni" e "Investimenti".

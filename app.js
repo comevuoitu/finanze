@@ -1,9 +1,11 @@
 "use strict";
 /* Finanze: PWA. Data live in Google Drive (dati.json) through a personal Apps Script; a Google Sheet copy is rebuilt after each change.
-   Investments follow the logic of the "Gestione finanziaria" workbook; income and expenses follow Money Manager. */
+   Investments follow the logic of the "Gestione finanziaria" workbook; income and expenses follow Money Manager.
+   Copyright (C) 2026 comevuoitu. Free software under the GNU General Public License, version 3 or (at your option)
+   any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.2";
+const VERSION = "2.4.1";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
 const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti" };
@@ -91,7 +93,9 @@ const CLASS_COL = ["#4ea1ff", "#f0b13a", "#2fbf8f", "#b49cff", "#ff8fb1", "#5cc8
 // Movements count for an account when they use its name or one of the payment methods linked to it.
 // transfer sides outside the liquidity: money lent or given back in shared groups, money going to or coming from investments
 const FUORI = "Spese comuni", INVEST = "Investimenti", ESTERNI = [FUORI, INVEST];
-const dopoBase = (d, base) => (d.length === 10 ? d + "T12:00" : d) >= base;
+// items with a date and no time (purchases, deposits) count from the day of the written balance on; if the balance
+// was written for the end of a past day ("T23:59"), from the next day
+const dopoBase = (d, base) => d.length === 10 ? (base.endsWith("T23:59") ? d > base.slice(0, 10) : d >= base.slice(0, 10)) : d >= base;
 function usaConto(L, nome) { return !!nome && (nome === L.nome || (L.metodi || []).includes(nome)); }
 function effetto(m, L) { // what one movement does to one account
   if (m.t === "e") return usaConto(L, m.a) ? m.e : 0;
@@ -328,8 +332,12 @@ function heroSeries() {
   }
   return { pts, real: st.length };
 }
+// Charts are drawn as wide as they are shown, so on a computer the text keeps its normal size instead of growing.
+const LARGO = () => innerWidth >= 1000;
+const CW = () => LARGO() ? Math.max(360, Math.min(900, Math.round((($("#app") || {}).clientWidth || 424) - 88))) : 360;
+const CH = h => LARGO() ? Math.round(h * 1.45) : h;
 function lineSVG(pts, o = {}) {
-  const W = 360, H = o.h || 168, T = 14, B = 26;
+  const W = CW(), H = CH(o.h || 168), T = 14, B = 26;
   const xs = pts.map(p => toDate(p.d).getTime()), ys = pts.map(p => p.v);
   let x0 = Math.min(...xs), x1 = Math.max(...xs); if (x1 === x0) { x0 -= 86400000; x1 += 86400000; }
   let y0 = Math.min(...ys), y1 = Math.max(...ys); const padY = (y1 - y0) * 0.12 || Math.max(1, Math.abs(y1) * 0.02); y0 -= padY; y1 += padY;
@@ -342,7 +350,7 @@ function lineSVG(pts, o = {}) {
   const base = o.baseline != null ? `<line x1="0" x2="${W}" y1="${Y(o.baseline).toFixed(1)}" y2="${Y(o.baseline).toFixed(1)}" stroke="var(--faint)" stroke-width="1" stroke-dasharray="2 4"/>` : "";
   const lab = `<text x="0" y="${H - 6}" font-size="11" fill="var(--muted)" font-weight="650">${dmy(pts[0].d)}</text><text x="${W}" y="${H - 6}" font-size="11" fill="var(--muted)" font-weight="650" text-anchor="end">${o.endLabel || dmy(pts[pts.length - 1].d)}</text>`;
   const last = P[P.length - 1];
-  return { geom: { X, Y, xs, P }, svg: `<svg ${SVGNS} viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || "Andamento")}">
+  return { geom: { X, Y, xs, P, W }, svg: `<svg ${SVGNS} viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || "Andamento")}">
     <defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
     ${base}<path d="${area}" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="${col}" stroke="var(--bg)" stroke-width="2"/>
@@ -352,7 +360,7 @@ function lineSVG(pts, o = {}) {
 function bindScrub(el, pts, geom, onMove, onEnd) {
   const cur = el.querySelector(".cur"), ln = cur.querySelector("line"), ci = cur.querySelector("circle"), tip = el.querySelector(".tip");
   const pick = ev => {
-    const r = el.getBoundingClientRect(), x = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * 360;
+    const r = el.getBoundingClientRect(), x = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * (geom.W || 360);
     let bi = 0, bd = 1e9; geom.P.forEach((p, i) => { const d = Math.abs(p[0] - x); if (d < bd) { bd = d; bi = i; } });
     const p = geom.P[bi]; cur.setAttribute("visibility", "visible"); ln.setAttribute("x1", p[0]); ln.setAttribute("x2", p[0]); ci.setAttribute("cx", p[0]); ci.setAttribute("cy", p[1]);
     if (tip) { tip.textContent = dmy(pts[bi].d); tip.style.left = Math.max(8, Math.min(92, p[0] / 3.6)) + "%"; tip.hidden = false; }
@@ -365,7 +373,7 @@ function bindScrub(el, pts, geom, onMove, onEnd) {
 }
 // grouped bars: groups [{label, vals:[...], key}], series [{name, color}]
 function barsSVG(groups, series, o = {}) {
-  const W = 360, PW = 322, H = o.h || 160, T = 10, B = 22, n = groups.length, gw = PW / n, bw = Math.max(3, Math.min(14, (gw - 6) / series.length - 2));
+  const W = CW(), PW = W - 38, H = CH(o.h || 160), T = 10, B = 22, n = groups.length, gw = PW / n, bw = Math.max(3, Math.min(W > 360 ? 26 : 14, (gw - 6) / series.length - 2));
   const all = groups.flatMap(g => g.vals.map(v => v || 0)); const max = Math.max(1, ...all), min = Math.min(0, ...all);
   const Y = v => T + (1 - (v - min) / (max - min)) * (H - T - B), y0 = Y(0);
   const step = n > 14 ? Math.ceil(n / 7) : 1;
@@ -406,7 +414,7 @@ function render() {
   const eye = $("#eye"); if (eye) { eye.setAttribute("aria-pressed", HIDE()); eye.setAttribute("aria-label", HIDE() ? "Mostra gli importi" : "Nascondi gli importi"); eye.innerHTML = HIDE() ? IC.eyeoff : IC.eye; }
   $("#app").innerHTML = out.html;
   $$(".tabs a").forEach(a => { if (a.dataset.tab === (out.tab || r.name)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  const fab = $(".fab"); fab.dataset.act = out.fab || "add"; fab.dataset.key = out.fab ? r.args[0] : ""; fab.setAttribute("aria-label", out.fab ? "Nuova spesa del gruppo" : "Nuovo movimento");
+  const fab = $(".fab"); fab.dataset.act = out.fab || "add"; fab.dataset.key = out.fab ? r.args[0] : ""; fab.setAttribute("aria-label", out.fab ? "Nuova spesa del gruppo" : "Nuovo movimento"); $(".fab-l").textContent = out.fab ? "Nuova spesa" : "Nuovo movimento";
   document.body.classList.toggle("guest", !!S.guest); $(".tabs").hidden = !!S.guest && !out.fab;
   if (out.after) out.after();
   setSync(S.sync);
@@ -503,7 +511,7 @@ ROUTES.fondo = () => {
   const groups = rr.map(r => ({ label: "'" + ((r.anno.match(/\d{4}/g) || ["??"]).pop()).slice(2), title: r.anno, vals: [r.fine] }));
   let cum = 0; const vers = rr.map(r => (cum += r.versato));
   // bars for the position, a line for the money paid in (same unit, same axis)
-  const W = 360, H = 170, T = 12, B = 22, n = rr.length, gw = W / n, max = Math.max(1, ...rr.map(r => r.fine), ...vers);
+  const W = CW(), H = CH(170), T = 12, B = 22, n = rr.length, gw = W / n, max = Math.max(1, ...rr.map(r => r.fine), ...vers);
   const Y = v => T + (1 - v / max) * (H - T - B);
   const bars = rr.map((r, i) => `<g class="bg" data-tip="${esc(r.anno)}: posizione ${eur(r.fine)}, versato in totale ${eur(vers[i])}, risultato nell'anno ${sgn(r.risultato)}"><rect x="${gw * i}" y="0" width="${gw}" height="${H}" fill="transparent"/>
     <rect x="${(gw * i + gw * 0.2).toFixed(1)}" y="${Y(r.fine).toFixed(1)}" width="${(gw * 0.6).toFixed(1)}" height="${(H - B - Y(r.fine)).toFixed(1)}" rx="4" fill="${CLASS_COL[2]}"/>
@@ -759,7 +767,7 @@ function simula(V0, pmt, anni, rendAnno) {
   return out;
 }
 function pacSVG(med, lo, hi) {
-  const W = 360, H = 190, T = 12, B = 24, L = 0, n = med.length - 1, max = Math.max(...hi.map(p => p.v), 1);
+  const W = CW(), H = CH(190), T = 12, B = 24, L = 0, n = med.length - 1, max = Math.max(...hi.map(p => p.v), 1);
   const X = i => L + (i / n) * (W - 40), Y = v => T + (1 - v / max) * (H - T - B);
   const path = A => A.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(p.v).toFixed(1)).join("");
   const band = path(hi) + lo.slice().reverse().map((p, j) => "L" + X(n - j).toFixed(1) + "," + Y(p.v).toFixed(1)).join("") + "Z";
@@ -874,8 +882,23 @@ function installBox() {
 }
 
 // ---------------------------------------------------------------- sheets (bottom panels) and forms
-function openSheet(html) { $("#sheet").innerHTML = '<div class="grab"></div>' + html; $("#sheet").classList.add("open"); $("#scrim").classList.add("open"); }
-function closeSheet() { $("#sheet").classList.remove("open"); $("#scrim").classList.remove("open"); }
+// With a mouse and keyboard the panel takes the focus (the first field), and gives it back when it closes.
+const TASTIERA = matchMedia("(pointer: fine)");
+let primaDelPannello = null;
+function openSheet(html) {
+  const sh = $("#sheet"), gia = sh.classList.contains("open");
+  if (!gia) primaDelPannello = document.activeElement;
+  sh.innerHTML = '<div class="grab"></div>' + html; sh.classList.add("open"); $("#scrim").classList.add("open");
+  const h = sh.querySelector("h2"); if (h) { h.id = "sheet-t"; sh.setAttribute("aria-labelledby", "sheet-t"); } else sh.removeAttribute("aria-labelledby");
+  if (TASTIERA.matches) setTimeout(() => { if (!sh.classList.contains("open") || sh.contains(document.activeElement)) return; const f = sh.querySelector("input:not([type=hidden]):not([hidden]), select, textarea, button:not([data-close])"); if (f) f.focus({ preventScroll: true }); }, 60);
+}
+function closeSheet() {
+  if (!$("#sheet").classList.contains("open")) return;
+  $("#sheet").classList.remove("open"); $("#scrim").classList.remove("open");
+  const p = primaDelPannello; primaDelPannello = null;
+  if ($("#sheet").contains(document.activeElement)) document.activeElement.blur();
+  if (p && p !== document.body && document.contains(p) && p.focus) p.focus({ preventScroll: true });
+}
 const val = id => { const e = $("#" + id); return e ? e.value.trim() : ""; };
 const num = id => parseNum(val(id));
 const opt = (vals, sel) => vals.map(v => { const [k, l] = Array.isArray(v) ? v : [v, v]; return `<option value="${esc(k)}"${String(k) === String(sel ?? "") ? " selected" : ""}>${esc(l)}</option>`; }).join("");
@@ -1641,9 +1664,10 @@ function readSF() {
 }
 // the labels of the movement that goes into my own Movimenti, shared by expenses and payments of a group
 const contiMov = () => nomiConti();
-function campiMov(pre, cat, sub, conto, conCategoria) {
-  const C = catOf("u", cat);
-  return `${conCategoria ? `<label>Categoria<select id="${pre}-c">${opt(catList("u").map(c => c.nome), cat)}</select></label>
+const oraDi = data => data + "T" + (data === todayISO() ? nowHM() : "12:00"); // a movement made from a group: today means now
+function campiMov(pre, cat, sub, conto, conCategoria, t = "u") {
+  const C = catOf(t, cat), nomi = catList(t).map(c => c.nome);
+  return `${conCategoria ? `<label>Categoria<select id="${pre}-c">${opt(nomi.includes(cat) || !cat ? nomi : nomi.concat([cat]), cat)}</select></label>
     <label>Sottocategoria<select id="${pre}-s"><option value="">Nessuna</option>${opt(C ? C.sub : [], sub)}</select></label>` : ""}
     <label class="full">Conto<select id="${pre}-a"><option value="">Nessuno</option>${opt(contiMov(), conto)}</select></label>`;
 }
@@ -1697,19 +1721,13 @@ function salvaSF() {
   const err = Conti.validaVoce(v, G.g.membri.map(m => m.pid)); if (err) return toast(err);
   closeSheet();
   opG(G, { tipo: "voce", voce: v }, SF.id ? "Spesa modificata" : "Spesa aggiunta");
-  const mia = r.quo[G.io] || 0, pagato = r.pag[G.io] || 0;
-  if (SF.mov && S.data && (mia > 0 || pagato > 0)) {
-    const k = fx(SF.valuta), cat = catOf("u", SF.mcat) ? SF.mcat : (catOf("u", "Altro") ? "Altro" : catList("u")[0].nome), n = SF.desc + " (" + G.g.nome + ")";
-    let item;
-    if (mia > 0) { // my share is the spending; what left my account is what I paid
-      item = { id: uid("m"), d: SF.data + "T12:00", t: "u", c: cat, n, e: r2(mia / 100 * k) };
-      if (SF.msub) item.s = SF.msub;
-      if (pagato !== mia) item.x = r2(pagato / 100 * k);
-      if (SF.valuta !== "EUR") { item.cur = SF.valuta; item.v = mia / 100; }
-    } else { // I paid only for the others: a transfer to the money owed to me
-      item = { id: uid("m"), d: SF.data + "T12:00", t: "g", c: "Giroconto", n, e: r2(pagato / 100 * k), a2: FUORI };
-      if (SF.valuta !== "EUR") { item.cur = SF.valuta; item.v = pagato / 100; }
-    }
+  const pagato = r.pag[G.io] || 0;
+  // In my Movimenti goes what left my pocket: the whole amount I paid. What comes back later is an income.
+  if (SF.mov && S.data && pagato > 0) {
+    const k = fx(SF.valuta), cat = catOf("u", SF.mcat) ? SF.mcat : (catOf("u", "Altro") ? "Altro" : catList("u")[0].nome);
+    const item = { id: uid("m"), d: oraDi(SF.data), t: "u", c: cat, n: SF.desc + " (" + G.g.nome + ")", e: r2(pagato / 100 * k) };
+    if (SF.msub) item.s = SF.msub;
+    if (SF.valuta !== "EUR") { item.cur = SF.valuta; item.v = pagato / 100; }
     if (SF.mconto) item.a = SF.mconto;
     S.pref.gcat = cat; if (SF.mconto) S.pref.conto = SF.mconto; save(LS.pref, S.pref);
     commit({ op: "mov", item }, "Spesa aggiunta, anche nei tuoi Movimenti");
@@ -1718,9 +1736,9 @@ function salvaSF() {
 function infoMovSF(r) {
   const el = $("#sfm-info"); if (!el) return;
   const G = gruppoDa(SF.key), mia = (r.quo || {})[G.io] || 0, pagato = (r.pag || {})[G.io] || 0;
-  el.textContent = !r.quo ? "" : mia > 0
-    ? `Nelle statistiche entra la tua parte, ${fc(mia, SF.valuta)}. ${pagato === mia ? "Dal conto esce lo stesso importo." : `Dal conto esce quello che hai pagato tu, ${fc(pagato, SF.valuta)}${pagato > mia ? "; il resto ti è dovuto nel gruppo" : ""}.`}`
-    : pagato > 0 ? `Non hai una parte: dal conto escono ${fc(pagato, SF.valuta)} come giroconto verso "${FUORI}", senza entrare nelle statistiche.` : "Non hai pagato e non hai una parte: nei Movimenti non va niente.";
+  el.textContent = !r.quo ? "" : pagato > 0
+    ? `Nei Movimenti va un'uscita di ${fc(pagato, SF.valuta)}, tutto quello che hai pagato tu.${pagato > mia ? ` Quando ti restituiscono la differenza, registra il pagamento con la spunta: diventa un'entrata.` : ""}`
+    : `Non hai pagato tu: adesso nei Movimenti non va niente. Quando restituirai la tua parte (${fc(mia, SF.valuta)}), registra il pagamento con la spunta: diventa un'uscita.`;
 }
 function dettaglioVoce(G, v) {
   const g = G.g;
@@ -1739,10 +1757,22 @@ function pagamentoForm(key, preset, v) {
     <label>Chi ha dato i soldi<select id="pg-da">${opt(mem, p.da)}</select></label><label>A chi<select id="pg-a">${opt(mem, p.a)}</select></label>
     <label>Importo<input id="pg-c" inputmode="decimal" value="${p.c ? inNum(p.c / 100) : ""}"></label><label>Valuta<select id="pg-v">${opt(valute, p.cur)}</select></label>
     <label>Data<input id="pg-d" type="date" value="${esc(p.data)}"></label><label>Note<input id="pg-n" value="${esc(p.note)}"></label>
-    ${G.mio && !v && S.data ? `<label class="check full"><input type="checkbox" id="pg-mov"> Registra anche nei miei Movimenti, se il pagamento è mio</label><div class="full" id="pg-box" hidden><div class="form">${campiMov("pgm", "", "", S.pref.conto || "", false)}</div>
-      <div class="note">Diventa un giroconto tra il conto e "${FUORI}": cambia il saldo del conto ma non entra nelle statistiche, perché è un rimborso.</div></div>` : ""}
+    ${G.mio && !v && S.data ? `<label class="check full"><input type="checkbox" id="pg-mov"> Registra anche nei miei Movimenti</label><div class="full" id="pg-box" hidden></div>` : ""}
     ${formActions(!!v)}</form>`);
-  if ($("#pg-mov")) $("#pg-mov").onchange = e => { $("#pg-box").hidden = !e.target.checked; };
+  // what goes into my Movimenti depends on the direction: money I give is an expense, money I get back is an income
+  const boxPag = () => {
+    const box = $("#pg-box"); if (!box) return;
+    box.hidden = !$("#pg-mov").checked; if (box.hidden) return;
+    const da = val("pg-da"), a = val("pg-a"), t = da === G.io ? "u" : a === G.io ? "e" : "";
+    if (!t) { box.innerHTML = `<div class="note">Il pagamento non è tuo: nei Movimenti non va niente.</div>`; return; }
+    const prima = box.dataset.t === t ? { c: val("pgm-c"), s: val("pgm-s"), a: val("pgm-a") } : null;
+    const cat = prima ? prima.c : t === "e" ? (S.pref.rcat || "Rimborsi") : (S.pref.gcat || (catOf("u", "Altro") ? "Altro" : (catList("u")[0] || {}).nome));
+    box.dataset.t = t;
+    box.innerHTML = `<div class="form">${campiMov("pgm", cat, prima ? prima.s : "", prima ? prima.a : S.pref.conto || "", true, t)}</div>
+      <div class="note">${t === "e" ? "Diventa un'entrata sul conto: sono soldi che tornano." : "Diventa un'uscita dal conto: sono soldi che dai."}</div>`;
+    $("#pgm-c").onchange = () => { const C = catOf(t, val("pgm-c")); $("#pgm-s").innerHTML = `<option value="">Nessuna</option>${opt(C ? C.sub : [], "")}`; };
+  };
+  ["pg-mov", "pg-da", "pg-a"].forEach(id => { if ($("#" + id)) $("#" + id).addEventListener("change", boxPag); });
   onForm("pgf", () => {
     const da = val("pg-da"), a = val("pg-a"), c = Conti.parseCents(val("pg-c"));
     if (da === a) { toast("Chi dà e chi riceve devono essere diversi"); return false; }
@@ -1752,11 +1782,11 @@ function pagamentoForm(key, preset, v) {
     const err = Conti.validaVoce(voce, g.membri.map(m => m.pid)); if (err) { toast(err); return false; }
     opG(G, { tipo: "voce", voce }, v ? "Pagamento modificato" : "Pagamento registrato");
     if ($("#pg-mov") && $("#pg-mov").checked && (da === G.io || a === G.io)) {
-      const conto = val("pgm-a"), k = fx(voce.valuta), item = { id: uid("m"), d: voce.data + "T12:00", t: "g", c: "Giroconto", e: r2(c / 100 * k), n: "Rimborso " + (da === G.io ? "a " + nomeIn(g, a, G.io) : "da " + nomeIn(g, da, G.io)) + " (" + g.nome + ")" };
-      if (da === G.io) { item.a = conto || ""; item.a2 = FUORI; } else { item.a = FUORI; item.a2 = conto || ""; }
-      if (!item.a) delete item.a; if (!item.a2) delete item.a2;
+      const t = da === G.io ? "u" : "e", conto = val("pgm-a"), cat = val("pgm-c") || (t === "e" ? "Rimborsi" : "Altro"), k = fx(voce.valuta);
+      const item = { id: uid("m"), d: oraDi(voce.data), t, c: cat, e: r2(c / 100 * k), n: "Rimborso " + (da === G.io ? "a " + nomeIn(g, a, G.io) : "da " + nomeIn(g, da, G.io)) + " (" + g.nome + ")" };
+      if (val("pgm-s")) item.s = val("pgm-s"); if (conto) item.a = conto;
       if (voce.valuta !== "EUR") { item.cur = voce.valuta; item.v = c / 100; }
-      if (conto) { S.pref.conto = conto; save(LS.pref, S.pref); }
+      if (conto) S.pref.conto = conto; if (t === "e") S.pref.rcat = cat; else S.pref.gcat = cat; save(LS.pref, S.pref);
       commit({ op: "mov", item }, "Pagamento registrato, anche nei tuoi Movimenti");
     }
   }, v ? () => opG(G, { tipo: "elimina", vid: v.id }, "Pagamento eliminato") : null);
@@ -2109,7 +2139,19 @@ document.addEventListener("click", async e => {
   };
   if (A[a]) return A[a]();
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+let largoPrima = LARGO(), resT;
+addEventListener("resize", () => { clearTimeout(resT); resT = setTimeout(() => { if (LARGO() !== largoPrima || LARGO()) { largoPrima = LARGO(); if (!$("#sheet").classList.contains("open")) render(); } }, 200); });
+// keyboard shortcuts for the computer: N new, / search, 1-4 sections, Esc closes the panel
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") return closeSheet();
+  const t = e.target, scrive = t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName));
+  if (scrive || e.ctrlKey || e.metaKey || e.altKey || $("#sheet").classList.contains("open")) return;
+  const fab = $(".fab");
+  if ((e.key === "n" || e.key === "N" || e.key === "+") && fab && fab.offsetParent) { e.preventDefault(); return fab.click(); }
+  if (e.key === "/") { const q = $("#q") || $("#gq"); if (q) { e.preventDefault(); q.focus(); } return; }
+  const sez = { "1": "#home", "2": "#statistiche", "3": "#comuni", "4": "#patrimonio" }[e.key];
+  if (sez && !S.guest) { e.preventDefault(); location.hash = sez; }
+});
 document.addEventListener("change", async e => {
   const t = e.target;
   if (t.id === "mmfile" && t.files[0]) { importMM(t.files[0]); t.value = ""; }

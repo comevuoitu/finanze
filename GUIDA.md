@@ -1,6 +1,8 @@
-# Finanze: guida per iniziare
+# Finanze: come usare l'app
 
-Versione della guida: 2.2. Vale per l'app 2.2 e per lo script `Code.gs` 2.2.
+L'app è a `https://comevuoitu.github.io/finanze/`.
+
+Versione della guida: 2.4.1. Vale per l'app 2.4.1 e per lo script Google 2.2.
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -14,28 +16,24 @@ Finanze è un'app per tenere sotto controllo i propri soldi in tre modi:
 
 È fatta di tre pezzi:
 
-1. **L'app**: un sito web che si installa sul telefono e sul computer. È uguale per tutti e non contiene nessun dato personale.
+1. **L'app**: il sito `https://comevuoitu.github.io/finanze/`, che si installa sul telefono e sul computer. È uguale per tutti e non contiene nessun dato personale.
 2. **Lo script Google** (`Code.gs`): un piccolo programma che ognuno mette nel **proprio** account Google. Fa da ponte tra l'app e il proprio Google Drive e prende i prezzi da Google Finance. È protetto da una **chiave segreta** scelta da te.
 3. **I dati**: un file `dati.json` nella cartella **Finanze** del **tuo** Google Drive, un file per ogni gruppo di spese comuni nella cartella **Finanze/spese-comuni**, più un foglio Google di riepilogo che si aggiorna da solo.
 
-Chi gestisce l'app non vede i tuoi dati. I tuoi dati stanno solo sul tuo Drive.
+Chi gestisce l'app non vede i tuoi dati: l'app gira nel tuo browser e parla solo con il tuo script. I tuoi dati stanno solo sul tuo Drive.
 
 L'app fa calcoli indicativi per aiutarti a capire dove sono i tuoi soldi. Non è una consulenza finanziaria e non tiene conto di commissioni, tasse sulle vendite e arrotondamenti delle quote.
 
-## Cosa contiene il kit
+## Da dove partire
 
-- `GUIDA.md`: questa guida (la stessa che si legge nell'app, in Impostazioni, "Guida").
-- `Code.gs`: lo script da copiare nel tuo account Google.
-- `Versioni.txt`: lo storico delle versioni.
-- `dati-vuoti.json`: un file di dati vuoto. Serve solo in casi particolari (vedi "Problemi comuni"); di solito non va usato.
-- `app/`: tutti i file dell'app. Servono solo a chi vuole ospitare l'app per conto suo (vedi "Ospitare l'app per conto tuo"). Chi usa l'app già pubblicata non deve toccarli.
+- **Ti hanno mandato un link di invito a un gruppo di spese comuni** e ti basta quello: non devi installare niente né preparare niente. Apri il link e segui "Se ti hanno invitato", più sotto.
+- **Vuoi usare l'app per i tuoi soldi** (movimenti, patrimonio, i tuoi gruppi): segui i passi da 1 a 4, una volta sola. Poi puoi usare anche i link di invito che ricevi.
 
 ## Cosa ti serve
 
 - Un account Google (Gmail va benissimo).
 - Un computer con un browser, per i passi 1 e 2. Il telefono basta dal passo 3 in poi.
-- L'indirizzo dell'app: te lo dà chi ti ha mandato il kit (per esempio `https://nome.github.io/finanze/`). Se non te l'ha dato, puoi pubblicarla tu: vedi "Ospitare l'app per conto tuo".
-- Circa 15 minuti.
+- Circa 10 minuti.
 
 ## Passo 1: crea lo script nel tuo account Google
 
@@ -43,7 +41,7 @@ L'app fa calcoli indicativi per aiutarti a capire dove sono i tuoi soldi. Non è
 2. Tocca **Nuovo progetto** (New project).
 3. In alto a sinistra tocca **Progetto senza titolo** (Untitled project) e chiamalo `Finanze`.
 4. Nel file aperto (`Codice.gs` o `Code.gs`) seleziona tutto il testo e cancellalo.
-5. Apri il file `Code.gs` del kit con un editor di testo, copia **tutto** il contenuto e incollalo al posto di quello cancellato.
+5. In un'altra scheda apri `https://comevuoitu.github.io/finanze/script-google.txt`: è lo script, senza nessuna chiave. Seleziona tutto (Cmd+A su Mac, Ctrl+A su Windows), copia e incollalo nel progetto al posto del testo cancellato.
 6. Trova la riga `const CHIAVE = 'SCRIVI-QUI-LA-TUA-CHIAVE';` e sostituisci `SCRIVI-QUI-LA-TUA-CHIAVE` con una chiave segreta inventata da te.
    - Regole per la chiave: almeno 8 caratteri, meglio 20 o più; solo lettere, numeri e trattini; niente spazi, niente apostrofi.
    - Esempio di forma corretta (non usare questo): `const CHIAVE = 'lampada-blu-quarantadue-sentieri';`
@@ -82,14 +80,14 @@ L'app fa calcoli indicativi per aiutarti a capire dove sono i tuoi soldi. Non è
 
 ## Passo 3: collega l'app e scegli come partire
 
-1. Sul telefono o sul computer apri l'indirizzo dell'app.
+1. Sul telefono o sul computer apri `https://comevuoitu.github.io/finanze/`.
 2. Compare la schermata **Collega Google Drive**.
    - In **Indirizzo dello script** incolla l'URL che finisce con `/exec`.
    - In **Chiave segreta** scrivi la chiave del passo 1, identica (maiuscole e minuscole contano).
    - Tocca **Collega**.
 3. La prima volta compare **Collegato! Ora i dati**. Scegli una delle due strade:
    - **Inizia da zero**: crea dati vuoti con categorie già pronte (Cibo, Casa, Trasporti e altre, modificabili). È la scelta giusta per quasi tutti.
-   - **Carica un dati.json**: solo se hai già un file `dati.json` di Finanze, per esempio un backup o un file preparato da qualcuno per te.
+   - **Carica un dati.json**: solo se hai già un file `dati.json` di Finanze, per esempio un backup.
 
 **Risultato atteso:** si apre la pagina **Movimenti**, in alto a destra compare "Salvato", e sul tuo Google Drive, nella cartella **Finanze**, compare il file `dati.json`. Il foglio **Finanze (riepilogo)** si riempie dopo qualche secondo.
 
@@ -99,12 +97,46 @@ L'app fa calcoli indicativi per aiutarti a capire dove sono i tuoi soldi. Non è
 
 ## Passo 4: installa l'app
 
-L'app funziona anche nel browser, ma installata si apre come un'app normale, a schermo intero e anche senza rete.
+L'app funziona anche nel browser, ma installata si apre come un'app normale, in una finestra sua o a schermo intero, e funziona anche senza rete. Non passa da nessuno store: si installa dal browser, in pochi secondi.
 
-- **iPhone e iPad:** apri l'indirizzo dell'app con **Safari**, tocca **Condividi** (il quadrato con la freccia), poi **Aggiungi alla schermata Home** (Add to Home Screen).
-- **Android:** apri l'indirizzo con **Chrome**. Vai nell'app in **Impostazioni** e tocca **Installa l'app su questo dispositivo**. Se il pulsante non c'è, usa il menu ⋮ di Chrome, poi **Aggiungi a schermata Home** (Add to Home screen) e **Installa** (Install).
-- **Mac:** con **Safari** apri l'indirizzo, poi menu **File**, **Aggiungi al Dock** (Add to Dock).
-- **Windows o Chrome sul computer:** apri l'indirizzo con Chrome o Edge e tocca l'icona di installazione nella barra dell'indirizzo.
+**Prima di tutto:** dove c'è, il modo più semplice è il pulsante dell'app stessa. Apri l'app, vai in **Impostazioni** e tocca **Installa l'app su questo dispositivo**. Funziona con Chrome ed Edge, sul computer e su Android. Se il pulsante non c'è, segui i passi del tuo sistema qui sotto.
+
+### iPhone e iPad (iOS e iPadOS)
+
+1. Apri l'indirizzo dell'app con **Safari**.
+2. Tocca **Condividi**. Su iOS 26 lo trovi toccando i tre puntini accanto all'indirizzo; sulle versioni precedenti è il quadrato con la freccia in basso.
+3. Scorri e tocca **Aggiungi alla schermata Home** (Add to Home Screen).
+4. Su iOS 26 lascia accesa la voce **Apri come app web** (Open as Web App). Tocca **Aggiungi** (Add).
+
+Sull'iPhone l'app installata ha una memoria sua, separata da Safari: la prima volta che la apri dall'icona inserisci di nuovo l'indirizzo dello script e la chiave. Anche Chrome e gli altri browser su iPhone hanno **Aggiungi alla schermata Home** nel menu Condividi, ma con Safari è più sicuro.
+
+### Android
+
+1. Apri l'indirizzo dell'app con **Chrome**.
+2. Tocca il menu **⋮** in alto a destra, poi **Aggiungi a schermata Home** (Add to Home screen).
+3. Scegli **Installa** (Install) e conferma.
+
+Con **Samsung Internet**: menu ≡, **Aggiungi pagina a** (Add page to), **Schermata Home** (Home screen). Se Android dice che l'app non può essere installata, vedi "Problemi comuni".
+
+### Mac (macOS)
+
+- **Con Safari** (macOS Sonoma o successivo): apri l'indirizzo dell'app, poi menu **File**, **Aggiungi al Dock** (Add to Dock), e **Aggiungi**. L'app compare nel Dock e nella cartella Applicazioni.
+- **Con Chrome**: apri l'indirizzo, clicca l'icona di installazione a destra nella barra dell'indirizzo, oppure menu **⋮**, **Trasmetti, salva e condividi** (Cast, save and share), **Installa pagina come app** (Install page as app). Poi **Installa**.
+
+### Windows
+
+- **Con Edge**: apri l'indirizzo dell'app, clicca l'icona di installazione nella barra dell'indirizzo, oppure menu **…**, **App** (Apps), **Installa questo sito come app** (Install this site as an app). Poi **Installa**.
+- **Con Chrome**: menu **⋮**, **Trasmetti, salva e condividi** (Cast, save and share), **Installa pagina come app** (Install page as app), poi **Installa**.
+
+L'app compare nel menu Start e si può fissare sulla barra delle applicazioni. Firefox sul computer non installa le app web: usa Edge o Chrome.
+
+### Disinstallare
+
+- **iPhone, iPad e Android:** tieni premuta l'icona e scegli **Rimuovi app** o **Disinstalla**.
+- **Mac:** con Safari trascina l'app dalla cartella Applicazioni nel Cestino; con Chrome apri l'app, menu **⋮**, **Disinstalla Finanze**.
+- **Windows:** **Impostazioni**, **App**, cerca Finanze e **Disinstalla**; oppure, dall'app aperta, menu **…**, **Disinstalla**.
+
+Disinstallare non cancella i dati: stanno sul tuo Google Drive. Reinstallando basta inserire di nuovo l'indirizzo dello script e la chiave.
 
 **Scorciatoie su Android:** tieni premuta l'icona dell'app installata: compaiono **Nuova uscita**, **Nuova entrata**, **Statistiche** e **Patrimonio**. Tenendo premuta una scorciatoia e trascinandola puoi metterla nella schermata Home come icona a sé: per esempio un tasto che apre subito il modulo di una nuova uscita. Un widget vero, con i numeri sulla schermata Home, non si può fare con un'app web come questa: le scorciatoie sono la cosa più vicina. Su iPhone le scorciatoie non ci sono.
 
@@ -118,6 +150,19 @@ In basso ci sono quattro sezioni e, al centro, il pulsante **+**. Il **+** aggiu
 - **Patrimonio:** il valore di tutto (depositi, titoli, fondo pensione, liquidità) con il grafico nel tempo. Scorri il dito sul grafico per leggere il valore di un giorno. Sotto, la divisione del patrimonio, i titoli con quote, valore e guadagno, e gli strumenti: Ribilanciamento, Fondo di emergenza, Piano di accumulo, Dove risparmiare. Fino alla versione 1.3 c'era anche una sezione Investimenti: ora è tutto qui.
 - **L'occhio** in alto nasconde tutti gli importi, per esempio quando usi l'app davanti ad altre persone. Le percentuali restano visibili. Si ritocca per mostrarli di nuovo.
 - **L'ingranaggio** apre le Impostazioni.
+
+## Sul computer
+
+Su uno schermo largo le sezioni stanno in una barra a sinistra, con il pulsante **Nuovo movimento** in cima (dentro un gruppo diventa **Nuova spesa**). I moduli si aprono al centro dello schermo e i grafici usano tutta la larghezza.
+
+Scorciatoie da tastiera, quando non stai scrivendo in un campo:
+
+- **N** (o **+**): nuovo movimento, oppure nuova spesa se sei in un gruppo;
+- **/**: va alla ricerca, dove c'è;
+- **1**, **2**, **3**, **4**: Movimenti, Statistiche, Comuni, Patrimonio;
+- **Esc**: chiude il modulo aperto. **Invio** in un modulo salva.
+
+Per averla come un'app vera anche sul computer, installala (vedi il passo 4, Mac o Windows): si apre in una finestra sua.
 
 ## Primi passi
 
@@ -215,7 +260,7 @@ Sotto i pulsanti di Comuni ci sono due comandi:
    - **Quote**: per esempio 2 a te e 1 ad Anna, cioè due terzi e un terzo.
    Accanto a ogni persona compare la sua parte. Sotto c'è scritto "Il totale torna al centesimo" oppure cosa manca: finché non torna, la spesa non si salva.
 5. Facoltativi: data, categoria, note.
-6. **Aggiungi ai miei Movimenti** (spenta di partenza, solo nei tuoi gruppi): se la spunti scegli **categoria**, **sottocategoria** e **conto** del movimento. Nelle statistiche entra la **tua parte**; dal conto esce **quello che hai pagato tu**. Esempio: paghi 30 € una cena per due, la tua parte è 15 €: nelle uscite entrano 15 €, dal conto escono 30 €, e i 15 € in più ti sono dovuti nel gruppo. Se paghi solo per gli altri, diventa un giroconto verso "Spese comuni". L'app scrive sotto la casella cosa succederà.
+6. **Aggiungi ai miei Movimenti** (spenta di partenza, solo nei tuoi gruppi): se la spunti scegli **categoria**, **sottocategoria** e **conto**. Nei Movimenti va un'uscita di **tutto quello che hai pagato tu**, come succede sul conto. Esempio: paghi 30 € una cena per due; nei Movimenti vanno 30 € di uscita. Quando l'altra persona ti restituisce 15 €, registri il pagamento con la spunta (vedi sotto) e diventano un'entrata. Se la spesa l'ha pagata un altro, adesso non va niente: va un'uscita quando restituisci la tua parte. L'app scrive sotto la casella cosa succederà.
 7. Tocca **Salva**.
 
 **Come si arrotonda.** I conti sono fatti in centesimi interi. Quando una divisione non torna esatta, ognuno riceve prima la sua parte arrotondata per difetto; i centesimi che avanzano vanno, uno a testa, a chi ha la parte decimale più grande, e a parità a chi viene prima nell'elenco delle persone del gruppo. Per esempio 10,00 € in tre parti uguali fanno 3,34 + 3,33 + 3,33: il centesimo in più va alla prima persona dell'elenco. Il totale torna sempre al centesimo.
@@ -232,7 +277,7 @@ Per modificare o eliminare una spesa, toccala nell'elenco. **Elimina** chiede di
 
 Le spese si possono aggiungere anche senza rete: restano sul telefono e partono appena torna la connessione (in alto in Comuni compare "N modifiche da salvare"). Creare un gruppo, invitare e importare richiedono la rete.
 
-Quando **registri un pagamento** che riguarda te (ti restituiscono dei soldi o li restituisci tu), puoi spuntare **Registra anche nei miei Movimenti** e scegliere il conto: diventa un giroconto tra il conto e "Spese comuni", che cambia il saldo ma non entra nelle statistiche.
+Quando **registri un pagamento** che riguarda te, puoi spuntare **Registra anche nei miei Movimenti** e scegliere categoria e conto. Se ti restituiscono dei soldi diventa un'**entrata** (l'app propone la categoria "Rimborsi"); se li restituisci tu diventa un'**uscita**. Così nei Movimenti c'è esattamente quello che entra ed esce dal conto. Le uscite delle spese di gruppo mostrano quanto hai anticipato, non solo la tua parte: se vuoi vederle a parte nelle statistiche, usa per loro una categoria apposta, per esempio "Spese comuni".
 
 ### Importare un gruppo da Splitwise
 
@@ -293,7 +338,7 @@ Mandale la chiave in un messaggio separato. Con la chiave si possono leggere e m
 
 Per togliere l'accesso a qualcuno: cambia la chiave nello script e pubblica una nuova versione (vedi sotto), poi inserisci la nuova chiave sui tuoi dispositivi (**Impostazioni**, **Cambia collegamento**).
 
-Per far usare l'app a qualcuno **con i suoi dati**, mandagli questo kit: segue la guida dal passo 1 con il suo account Google.
+Per far usare l'app a qualcuno **con i suoi dati**, mandagli l'indirizzo dell'app: nella prima schermata c'è **Prima volta? Leggi la guida**, e segue i passi da 1 a 4 con il suo account Google. La guida si legge anche qui: `https://comevuoitu.github.io/finanze/GUIDA.md`.
 
 ## Backup e sicurezza
 
@@ -305,11 +350,11 @@ Per far usare l'app a qualcuno **con i suoi dati**, mandagli questo kit: segue l
 
 ## Aggiornare lo script a una nuova versione
 
-Quando arriva un nuovo `Code.gs`:
+Serve solo quando in **Impostazioni**, **Novità e versioni**, una versione dice "Script Google: DA AGGIORNARE", oppure quando l'app te lo chiede.
 
 1. Apri `https://script.google.com`, poi il progetto **Finanze**.
 2. Prima di tutto copia la tua chiave dalla riga `const CHIAVE = '...';` e tienila da parte.
-3. Cancella tutto il testo di `Code.gs` e incolla quello nuovo.
+3. Cancella tutto il testo di `Code.gs` e incolla quello nuovo, copiato da `https://comevuoitu.github.io/finanze/script-google.txt`.
 4. Rimetti la tua chiave nella riga `const CHIAVE`. Salva.
 5. Esegui `prova` una volta: se la nuova versione ha bisogno di permessi nuovi, Google li chiede adesso.
 6. Tocca **Esegui il deployment** (Deploy), poi **Gestisci deployment** (Manage deployments), poi la **matita** (Edit).
@@ -317,34 +362,7 @@ Quando arriva un nuovo `Code.gs`:
 
 **Importante:** non creare un "Nuovo deployment" per aggiornare. Con "Gestisci deployment" l'indirizzo `/exec` resta lo stesso e non devi ricollegare i dispositivi. Con un nuovo deployment l'indirizzo cambia.
 
-La versione dello script è scritta nella prima riga di commento di `Code.gs`. Lo storico in `Versioni.txt` dice per ogni versione se lo script va aggiornato.
-
-## Ospitare l'app per conto tuo (facoltativo)
-
-Serve se vuoi un tuo indirizzo dell'app. L'app è un sito statico: basta un servizio che pubblichi la cartella `app/` così com'è.
-
-Requisiti, validi per qualsiasi servizio:
-
-- Si pubblica il **contenuto** della cartella `app/`: il file `index.html` deve stare nella cartella principale del sito, insieme alle cartelle `icons` e `lib`.
-- Il sito deve essere in **HTTPS** e **pubblico**: niente password e niente login per i visitatori. Un sito privato impedisce anche l'installazione su Android.
-- Non caricare mai `dati.json`, `dati-vuoti.json` o `Code.gs` sul sito: vanno solo su Google Drive e nello script.
-- L'app può stare sullo stesso indirizzo di altre app (per esempio `nome.github.io/finanze/` accanto a `nome.github.io/spese-casa/`): usa solo le sue cache del browser (nomi che iniziano con `finanze-`) e solo le sue chiavi salvate (nomi che iniziano con `finanze.`), e non tocca quelle delle altre app.
-
-Servizi possibili:
-
-- **GitHub Pages** (gratuito, senza crediti):
-  1. Crea un account su `https://github.com`.
-  2. In alto a destra **+**, poi **New repository**. Nome: `finanze`. Lascia **Public** (con l'account gratuito GitHub Pages funziona solo con repository pubblici; nel codice dell'app non ci sono dati personali). Tocca **Create repository**.
-  3. Tocca **uploading an existing file** e trascina nella pagina **il contenuto** della cartella `app/` (file e cartelle, non la cartella `app` stessa). Tocca **Commit changes**.
-  4. Vai in **Settings**, **Pages**. In **Source** scegli **Deploy from a branch**, branch **main**, cartella **/(root)**, poi **Save**.
-  5. Dopo un paio di minuti l'app è a `https://tuonome.github.io/finanze/`.
-  - Per aggiornare: nel repository tocca **Add file**, **Upload files**, trascina i file nuovi (sostituiscono i vecchi) e **Commit changes**.
-- **Netlify:** su `https://app.netlify.com`, **Add new project**, **Deploy manually**, trascina la cartella `app`. Il piano gratuito ha crediti mensili: se finiscono il sito resta sospeso fino al mese successivo.
-- **Cloudflare Pages:** nel pannello Cloudflare, **Workers & Pages**, crea un progetto **Pages** con **Upload assets** e trascina la cartella `app`.
-
-I dispositivi prendono la nuova versione quando riaprono l'app (a volte serve chiuderla e riaprirla due volte).
-
-Se cambi l'indirizzo dell'app (nuovo servizio o nuovo nome), su ogni dispositivo devi reinstallarla e reinserire indirizzo dello script e chiave. I dati non si perdono: stanno su Drive.
+La versione dello script è scritta nella prima riga di commento di `Code.gs`. Lo storico in **Novità e versioni** dice per ogni versione se lo script va aggiornato.
 
 ## Problemi comuni
 
@@ -371,10 +389,8 @@ Se cambi l'indirizzo dell'app (nuovo servizio o nuovo nome), su ogni dispositivo
 | La schermata "Collegato! Ora i dati" compare su un Drive che dovrebbe avere già i dati | Lo script appartiene a un altro account Google, oppure `dati.json` è stato spostato o rinominato. Controlla che in **Finanze** su Drive ci sia `dati.json`. Se hai un backup, usa **Carica un dati.json**. |
 | Il foglio Google non mostra un dato nuovo | In **Impostazioni** tocca **Aggiorna il foglio Google adesso**. |
 | Gli importi sono tutti puntini | È attivo l'occhio in alto: toccalo per mostrarli. |
-| Android dice "Questa app non può essere installata" | Il sito dell'app è privato o richiede un login. Va reso pubblico. Poi in Chrome cancella i dati del sito e riprova. |
+| Android dice "Questa app non può essere installata" | In Chrome cancella i dati del sito dell'app e riprova. Se succede ancora, avvisa chi gestisce l'app. |
 | Dopo un aggiornamento vedi ancora la versione vecchia | Chiudi del tutto l'app e riaprila, anche due volte. La versione è scritta in **Impostazioni**. |
-
-`dati-vuoti.json` serve solo se "Inizia da zero" non funziona: in quel caso, nella schermata "Collegato! Ora i dati", tocca **Carica un dati.json** e scegli quel file.
 
 ## Riferimento tecnico (per assistenti AI e per chi è curioso)
 
@@ -405,3 +421,10 @@ Fatti utili per aiutare qualcuno a configurare o a risolvere un problema. Non se
   4. Lo script va eseguito come **Me** e con accesso **Chiunque**; altre combinazioni non funzionano con l'app.
   5. I calcoli dell'app sono indicativi: non presentarli come consulenza finanziaria.
   6. Non chiedere a un invitato la chiave principale e non scriverla nei link: agli invitati basta il link di invito.
+  7. Lo script da copiare è sempre `script-google.txt` dell'app, con la chiave da scrivere al passo 1. Una copia dello script con una chiave vera non va mai pubblicata.
+
+## Licenza
+
+Finanze è software libero con licenza **GNU GPL versione 3** (file `LICENSE`). In parole semplici: chiunque può usarla, studiarla, modificarla e condividerla, anche modificata, ma chi distribuisce una versione modificata deve farlo con la stessa licenza e con il codice aperto. Così l'app resta disponibile per tutti. Non c'è nessuna garanzia. Le librerie di altri usate dall'app sono elencate in `TERZE-PARTI.txt`.
+
+I tuoi dati non c'entrano con la licenza: restano tuoi e stanno solo sul tuo Google Drive.

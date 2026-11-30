@@ -1,0 +1,543 @@
+/**
+ * Finanze, script versione 2.2: ponte tra l'app e il tuo Google Drive.
+ * Salva i dati in "Finanze/dati.json" e tiene aggiornato il foglio "Finanze (riepilogo)".
+ * Copyright (C) 2026 comevuoitu. Software libero con licenza GNU GPL versione 3 o successiva,
+ * senza alcuna garanzia: https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * 1. Scrivi qui sotto una chiave segreta a tua scelta (una frase lunga, senza spazi),
+ *    diversa da quella di Spese di casa. La stessa chiave la inserirai nell'app.
+ */
+const CHIAVE = 'SCRIVI-QUI-LA-TUA-CHIAVE';
+
+const CARTELLA = 'Finanze';
+const FILE_DATI = 'dati.json';
+const NOME_FOGLIO = 'Finanze (riepilogo)';
+const TZ = 'Europe/Rome';
+
+// ------------------------------------------------------------------ ingresso
+function doGet() {
+  return out_({ ok: true, messaggio: 'Il ponte Finanze è attivo.' });
+}
+
+function doPost(e) {
+  let req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ error: 'Richiesta non valida' }); }
+  // Invitati: entrano solo con il codice di un gruppo, mai con la chiave principale, e arrivano solo a quel gruppo.
+  if (req.action === 'o_leggi' || req.action === 'o_op') return ospite_(req);
+  if (CHIAVE === 'SCRIVI-QUI-LA-TUA-CHIAVE') return out_({ error: 'Nello script manca la chiave: cambiala nella prima riga e ripubblica' });
+  if (!req.key || req.key !== CHIAVE) return out_({ error: 'chiave' });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    if (req.action === 'load') return load_();
+    if (req.action === 'save') return save_(req);
+    if (req.action === 'sheet') return out_({ ok: true, sheetUrl: buildSheet_(req.tabelle || []) });
+    if (req.action === 'prezzi') return out_(Object.assign({ ok: true }, prezzi_(req.tickers || {}, req.valute || [])));
+    if (req.action === 'serale') return out_({ ok: true, serale: serale_(!!req.on) });
+    if (req.action === 'g_lista') return out_({ ok: true, gruppi: listaGruppi_() });
+    if (req.action === 'g_crea') return out_(Object.assign({ ok: true }, creaGruppo_(req.gruppo)));
+    if (req.action === 'g_op') return out_(Object.assign({ ok: true }, opGruppo_(req.gid, req.op, 'titolare')));
+    if (req.action === 'g_elimina') return out_(Object.assign({ ok: true }, eliminaGruppo_(req.gid)));
+    if (req.action === 'g_cestina') return out_(Object.assign({ ok: true }, cestina_(req.gid, true)));
+    if (req.action === 'g_ripristina') return out_(Object.assign({ ok: true }, cestina_(req.gid, false)));
+    if (req.action === 'g_svuota') return out_(Object.assign({ ok: true }, svuota_(req.gid)));
+    if (req.action === 'g_invito') return out_(Object.assign({ ok: true }, invito_(req.gid, req.perm, req.nome)));
+    if (req.action === 'g_revoca') return out_(Object.assign({ ok: true }, revoca_(req.gid, req.iid)));
+    if (req.action === 'backups') return out_({ ok: true, backups: listBackups_() });
+    if (req.action === 'restore') return restore_(req);
+    return out_({ error: 'Azione sconosciuta' });
+  } catch (err) {
+    return out_({ error: String(err && err.message || err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function out_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ------------------------------------------------------------------ dati
+function folder_() {
+  const root = DriveApp.getRootFolder();
+  const it = root.getFoldersByName(CARTELLA);
+  return it.hasNext() ? it.next() : root.createFolder(CARTELLA);
+}
+function dataFile_() {
+  const it = folder_().getFilesByName(FILE_DATI);
+  return it.hasNext() ? it.next() : null;
+}
+function props_() { return PropertiesService.getScriptProperties(); }
+function rev_() { return Number(props_().getProperty('rev') || 1); }
+function readData_(f) { return JSON.parse(f.getBlob().getDataAsString('UTF-8')); }
+function writeData_(f, data) {
+  const text = JSON.stringify(data);
+  if (f) { backup_(f, false); f.setContent(text); } else f = folder_().createFile(FILE_DATI, text, 'application/json');
+  const nr = rev_() + 1;
+  props_().setProperty('rev', String(nr));
+  return nr;
+}
+
+function load_() {
+  const f = dataFile_();
+  if (!f) return out_({ notFound: true });
+  return out_({ data: readData_(f), rev: rev_(), sheetUrl: sheetUrl_(), sheetStale: props_().getProperty('sheetStale') === '1', serale: isSerale_(), script: '2.2' });
+}
+
+function save_(req) {
+  if (!req.data || !Array.isArray(req.data.movimenti)) return out_({ error: 'Dati non validi' });
+  const f = dataFile_();
+  const cur = rev_();
+  if (f && !req.create && Number(req.baseRev) !== cur) {
+    return out_({ conflict: true, data: readData_(f), rev: cur });
+  }
+  return out_({ ok: true, rev: writeData_(f, req.data) });
+}
+
+// ------------------------------------------------------------------ backup automatici
+// Prima della prima modifica di ogni settimana salva una copia in "Finanze/backup". Tiene un anno di copie.
+const MAX_BACKUP = 52;
+function backupFolder_() {
+  const it = folder_().getFoldersByName('backup');
+  return it.hasNext() ? it.next() : folder_().createFolder('backup');
+}
+function backup_(f, force) {
+  const bf = backupFolder_();
+  const now = new Date(), dow = (Number(Utilities.formatDate(now, TZ, 'u')) + 6) % 7;
+  const monday = Utilities.formatDate(new Date(now.getTime() - dow * 86400000), TZ, 'yyyy-MM-dd');
+  let name = 'dati-' + monday + '-settimana.json';
+  if (force) name = 'dati-' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd_HH-mm-ss') + '-prima-del-ripristino.json';
+  else if (bf.getFilesByName(name).hasNext()) return;
+  bf.createFile(name, f.getBlob().getDataAsString('UTF-8'), 'application/json');
+  const all = [];
+  const it = bf.getFiles();
+  while (it.hasNext()) all.push(it.next());
+  all.sort(function (a, b) { return b.getName().localeCompare(a.getName()); });
+  all.slice(MAX_BACKUP).forEach(function (x) { x.setTrashed(true); });
+}
+function listBackups_() {
+  const out = [];
+  const it = backupFolder_().getFiles();
+  while (it.hasNext()) { const x = it.next(); out.push({ name: x.getName(), size: x.getSize() }); }
+  return out.sort(function (a, b) { return b.name.localeCompare(a.name); });
+}
+function restore_(req) {
+  let text;
+  if (req.data) text = JSON.stringify(req.data);
+  else {
+    const it = backupFolder_().getFilesByName(String(req.name || ''));
+    if (!it.hasNext()) return out_({ error: 'Backup non trovato' });
+    text = it.next().getBlob().getDataAsString('UTF-8');
+  }
+  const data = JSON.parse(text);
+  if (!Array.isArray(data.movimenti) || !data.config) return out_({ error: 'Il file non contiene dati validi' });
+  let f = dataFile_();
+  if (f) { backup_(f, true); f.setContent(text); } else f = folder_().createFile(FILE_DATI, text, 'application/json');
+  const nr = rev_() + 1;
+  props_().setProperty('rev', String(nr));
+  return out_({ ok: true, rev: nr, data: data });
+}
+
+// ------------------------------------------------------------------ spese comuni
+// Ogni gruppo è un file a sé in "Finanze/spese-comuni/<codice del gruppo>.json".
+// Gli importi sono centesimi interi. Le regole di controllo sono le stesse dell'app (lib/conti.js).
+const GID = /^[a-z0-9]{8,40}$/, VID = /^[A-Za-z0-9_-]{4,40}$/, PID = /^[A-Za-z0-9_-]{2,40}$/, ISO_ = /^\d{4}-\d{2}-\d{2}$/, CUR_ = /^[A-Z]{3}$/;
+function cartellaGruppi_() {
+  const it = folder_().getFoldersByName('spese-comuni');
+  return it.hasNext() ? it.next() : folder_().createFolder('spese-comuni');
+}
+function fileGruppo_(gid) {
+  if (!GID.test(String(gid || ''))) return null;
+  const it = cartellaGruppi_().getFilesByName(gid + '.json');
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; }
+  return null;
+}
+function leggiGruppo_(f) { return JSON.parse(f.getBlob().getDataAsString('UTF-8')); }
+function scriviGruppo_(f, g) {
+  backupGruppo_(f, g.id);
+  g.rev = (g.rev || 0) + 1;
+  f.setContent(JSON.stringify(g));
+  return g.rev;
+}
+// what the app may see: never the invite secrets
+function pubblico_(g, titolare) {
+  const o = {};
+  Object.keys(g).forEach(function (k) { if (k !== 'inviti' && k !== 'ops') o[k] = g[k]; });
+  if (titolare) o.inviti = (g.inviti || []).map(function (i) { return { id: i.id, perm: i.perm, nome: i.nome, creato: i.creato }; });
+  return o;
+}
+// I gruppi nel cestino da più di 30 giorni vengono eliminati qui (ne resta una copia nei backup).
+const CESTINO_GIORNI = 30;
+function scaduto_(g) { return !!g.cestino && Date.now() - new Date(g.cestino).getTime() > CESTINO_GIORNI * 86400000; }
+function listaGruppi_() {
+  const out = [], it = cartellaGruppi_().getFiles();
+  while (it.hasNext()) {
+    const f = it.next(); if (!/\.json$/.test(f.getName()) || f.isTrashed()) continue;
+    try {
+      const g = leggiGruppo_(f);
+      if (scaduto_(g)) { backupGruppo_(f, g.id, true); f.setTrashed(true); continue; }
+      out.push(pubblico_(g, true));
+    } catch (e) {}
+  }
+  return out;
+}
+function controllaVoce_(v, pids) {
+  if (!v || typeof v !== 'object') return 'Voce non valida';
+  if (typeof v.id !== 'string' || !VID.test(v.id)) return 'Codice della voce non valido';
+  if (v.tipo !== 'spesa' && v.tipo !== 'pagamento') return 'Tipo non valido';
+  if (!ISO_.test(v.data || '')) return 'Data non valida';
+  if (!CUR_.test(v.valuta || '')) return 'Valuta non valida';
+  if (!intero_(v.tot) || v.tot <= 0 || v.tot > 1e11) return 'Importo non valido';
+  if (typeof v.desc !== 'string' || !v.desc.trim() || v.desc.length > 200) return 'Descrizione mancante o troppo lunga';
+  const chk = function (m) { return m && typeof m === 'object' && Object.keys(m).every(function (k) { return pids.indexOf(k) >= 0 && intero_(m[k]) && m[k] >= 0; }); };
+  if (!chk(v.pag) || !chk(v.quo)) return 'Persone o importi non validi';
+  const sp = somma_(v.pag), sq = somma_(v.quo);
+  if (sp !== sq) return 'Chi ha pagato e chi deve non tornano';
+  if (!v.imp && sp !== v.tot) return 'Il totale non torna con quanto pagato';
+  if (v.tipo === 'pagamento') {
+    const a = Object.keys(v.pag).filter(function (k) { return v.pag[k]; }), b = Object.keys(v.quo).filter(function (k) { return v.quo[k]; });
+    if (a.length !== 1 || b.length !== 1 || a[0] === b[0]) return 'Un pagamento va da una persona a un\'altra';
+  }
+  return null;
+}
+function intero_(x) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x; }
+function somma_(m) { return Object.keys(m).reduce(function (t, k) { return t + m[k]; }, 0); }
+function pulisciVoce_(v) {
+  const o = { id: v.id, tipo: v.tipo, desc: String(v.desc).trim().slice(0, 200), data: v.data, valuta: v.valuta, tot: v.tot, pag: {}, quo: {} };
+  Object.keys(v.pag).forEach(function (k) { if (v.pag[k]) o.pag[k] = v.pag[k]; });
+  Object.keys(v.quo).forEach(function (k) { if (v.quo[k]) o.quo[k] = v.quo[k]; });
+  if (v.cat) o.cat = String(v.cat).slice(0, 60);
+  if (v.note) o.note = String(v.note).slice(0, 500);
+  if (v.imp) o.imp = true;
+  if (v.div && typeof v.div === 'object' && typeof v.div.m === 'string') {
+    o.div = { m: v.div.m.slice(0, 12), val: {} };
+    Object.keys(v.div.val || {}).forEach(function (k) { if (PID.test(k) && typeof v.div.val[k] === 'number') o.div.val[k] = v.div.val[k]; });
+  }
+  if (v.chi) o.chi = String(v.chi).slice(0, 60);
+  o.t = new Date().toISOString();
+  return o;
+}
+function controllaTesta_(p) {
+  if (p.nome != null && (typeof p.nome !== 'string' || !p.nome.trim() || p.nome.length > 60)) return 'Nome del gruppo non valido';
+  if (p.colore != null && !/^#[0-9a-fA-F]{6}$/.test(p.colore)) return 'Colore non valido';
+  if (p.img != null && p.img !== '' && !(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(p.img) && p.img.length < 90000)) return 'Immagine non valida o troppo grande';
+  if (p.valuta != null && !CUR_.test(p.valuta)) return 'Valuta non valida';
+  return null;
+}
+function creaGruppo_(g) {
+  if (!g || !GID.test(String(g.id || ''))) throw new Error('Codice del gruppo non valido');
+  if (fileGruppo_(g.id)) throw new Error('Il gruppo esiste già');
+  const e = controllaTesta_(g); if (e) throw new Error(e);
+  if (!g.nome || !g.valuta) throw new Error('Mancano nome o valuta');
+  const membri = (g.membri || []).filter(function (m) { return m && PID.test(m.pid) && typeof m.nome === 'string' && m.nome.trim(); })
+    .map(function (m) { return { pid: m.pid, nome: m.nome.trim().slice(0, 60) }; });
+  if (!membri.length || membri.length !== (g.membri || []).length) throw new Error('Membri non validi');
+  const pids = membri.map(function (m) { return m.pid; });
+  const voci = [];
+  (g.voci || []).forEach(function (v) { const err = controllaVoce_(v, pids); if (err) throw new Error(err + ' (' + (v && v.desc) + ')'); voci.push(pulisciVoce_(v)); });
+  const n = { id: g.id, nome: g.nome.trim(), colore: g.colore || '#01796F', img: g.img || '', valuta: g.valuta, archiviato: !!g.archiviato, membri: membri, voci: voci,
+    creato: new Date().toISOString(), rev: 1, ops: [], inviti: [] };
+  if (g.origine) n.origine = String(g.origine).slice(0, 120);
+  cartellaGruppi_().createFile(g.id + '.json', JSON.stringify(n), 'application/json');
+  return { gruppo: pubblico_(n, true), rev: 1 };
+}
+// Applica una modifica al gruppo. ruolo: 'titolare' (chiave principale) oppure 'ospite' (invito con permesso di modifica).
+function opGruppo_(gid, op, ruolo) {
+  const f = fileGruppo_(gid); if (!f) throw new Error('Gruppo non trovato');
+  const g = leggiGruppo_(f);
+  if (g.cestino) throw new Error('Il gruppo è nel cestino: recuperalo per modificarlo');
+  if (!op || typeof op.id !== 'string' || !VID.test(op.id)) throw new Error('Modifica non valida');
+  g.ops = g.ops || [];
+  if (g.ops.indexOf(op.id) >= 0) return { gruppo: pubblico_(g, ruolo === 'titolare'), rev: g.rev, giaFatto: true };
+  const pids = g.membri.map(function (m) { return m.pid; });
+  if (op.tipo === 'voce') {
+    const err = controllaVoce_(op.voce, pids); if (err) throw new Error(err);
+    const v = pulisciVoce_(op.voce), i = g.voci.findIndex(function (x) { return x.id === v.id; });
+    if (i >= 0) g.voci[i] = v; else g.voci.push(v);
+  } else if (op.tipo === 'elimina') {
+    g.voci = g.voci.filter(function (x) { return x.id !== op.vid; });
+  } else if (ruolo !== 'titolare') {
+    throw new Error('Con questo invito si possono solo aggiungere e modificare spese');
+  } else if (op.tipo === 'gruppo') {
+    const p = op.patch || {}, e = controllaTesta_(p); if (e) throw new Error(e);
+    ['nome', 'colore', 'img', 'valuta'].forEach(function (k) { if (p[k] != null) g[k] = typeof p[k] === 'string' ? p[k].trim() : p[k]; });
+    if (p.archiviato != null) g.archiviato = !!p.archiviato;
+  } else if (op.tipo === 'membro') {
+    if (!PID.test(String(op.pid || '')) || typeof op.nome !== 'string' || !op.nome.trim() || op.nome.length > 60) throw new Error('Persona non valida');
+    const m = g.membri.find(function (x) { return x.pid === op.pid; });
+    if (m) m.nome = op.nome.trim(); else g.membri.push({ pid: op.pid, nome: op.nome.trim() });
+  } else if (op.tipo === 'togli') {
+    if (g.voci.some(function (v) { return (v.pag[op.pid] || v.quo[op.pid]); })) throw new Error('Questa persona ha già spese nel gruppo: non si può togliere');
+    if (g.membri.length < 2) throw new Error('Il gruppo deve avere almeno una persona');
+    g.membri = g.membri.filter(function (x) { return x.pid !== op.pid; });
+  } else throw new Error('Modifica sconosciuta');
+  g.ops.push(op.id); if (g.ops.length > 500) g.ops = g.ops.slice(-500);
+  const rev = scriviGruppo_(f, g);
+  return { gruppo: pubblico_(g, ruolo === 'titolare'), rev: rev };
+}
+// Cestino: il gruppo resta com'è ma nessuno lo può modificare e gli inviti smettono di funzionare finché non lo recuperi.
+function cestina_(gid, dentro) {
+  const f = fileGruppo_(gid); if (!f) throw new Error('Gruppo non trovato');
+  const g = leggiGruppo_(f);
+  if (dentro && !g.cestino) g.cestino = new Date().toISOString();
+  else if (!dentro && g.cestino) delete g.cestino;
+  else return { gruppo: pubblico_(g, true), rev: g.rev };
+  const rev = scriviGruppo_(f, g);
+  return { gruppo: pubblico_(g, true), rev: rev };
+}
+// Elimina subito un gruppo che è già nel cestino.
+function svuota_(gid) {
+  const f = fileGruppo_(gid); if (!f) throw new Error('Gruppo non trovato');
+  if (!leggiGruppo_(f).cestino) throw new Error('Prima metti il gruppo nel cestino');
+  return eliminaGruppo_(gid);
+}
+function eliminaGruppo_(gid) {
+  const f = fileGruppo_(gid); if (!f) throw new Error('Gruppo non trovato');
+  backupGruppo_(f, gid, true);
+  f.setTrashed(true);
+  return { eliminato: gid };
+}
+// ---- inviti: il codice si vede una volta sola; nel file resta solo la sua impronta (SHA-256 con sale)
+function impronta_(sale, codice) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sale + ':' + codice, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+function uguali_(a, b) { // confronto a tempo costante
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function invito_(gid, perm, nome) {
+  const f = fileGruppo_(gid); if (!f) throw new Error('Gruppo non trovato');
+  if (perm !== 'vedi' && perm !== 'modifica') throw new Error('Permesso non valido');
+  if (leggiGruppo_(f).cestino) throw new Error('Il gruppo è nel cestino');
+  const g = leggiGruppo_(f), codice = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''), sale = Utilities.getUuid();
+  const inv = { id: Utilities.getUuid().replace(/-/g, '').slice(0, 12), perm: perm, nome: String(nome || '').slice(0, 60), creato: new Date().toISOString(), sale: sale, hash: impronta_(sale, codice) };
+  g.inviti = (g.inviti || []).concat([inv]);
+  scriviGruppo_(f, g);
+  return { codice: codice, invito: { id: inv.id, perm: inv.perm, nome: inv.nome, creato: inv.creato }, gruppo: pubblico_(g, true) };
+}
+function revoca_(gid, iid) {
+  const f = fileGruppo_(gid); if (!f) throw new Error('Gruppo non trovato');
+  const g = leggiGruppo_(f);
+  g.inviti = (g.inviti || []).filter(function (i) { return i.id !== iid; });
+  scriviGruppo_(f, g);
+  return { gruppo: pubblico_(g, true) };
+}
+function ospite_(req) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const no = function () { return out_({ error: 'Invito non valido o revocato' }); };
+    const codice = String(req.codice || '');
+    if (!/^[a-f0-9]{40,80}$/.test(codice)) return no();
+    const f = fileGruppo_(req.gid); if (!f) return no();
+    const g = leggiGruppo_(f);
+    if (g.cestino) return no();
+    const inv = (g.inviti || []).find(function (i) { return uguali_(i.hash, impronta_(i.sale, codice)); });
+    if (!inv) return no();
+    if (req.action === 'o_leggi') return out_({ ok: true, gruppo: pubblico_(g, false), perm: inv.perm, rev: g.rev });
+    if (inv.perm !== 'modifica') return out_({ error: 'Con questo invito puoi solo guardare' });
+    const op = req.op || {};
+    if (op.tipo !== 'voce' && op.tipo !== 'elimina') return out_({ error: 'Con questo invito si possono solo aggiungere e modificare spese' });
+    const r = opGruppo_(req.gid, op, 'ospite');
+    return out_({ ok: true, gruppo: r.gruppo, perm: inv.perm, rev: r.rev });
+  } catch (err) {
+    return out_({ error: String(err && err.message || err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+// una copia a settimana di ogni gruppo, in "Finanze/backup/spese-comuni"
+function backupGruppo_(f, gid, force) {
+  const bf0 = backupFolder_(), it = bf0.getFoldersByName('spese-comuni'), bf = it.hasNext() ? it.next() : bf0.createFolder('spese-comuni');
+  const now = new Date(), dow = (Number(Utilities.formatDate(now, TZ, 'u')) + 6) % 7;
+  const monday = Utilities.formatDate(new Date(now.getTime() - dow * 86400000), TZ, 'yyyy-MM-dd');
+  let name = 'gruppo-' + gid + '-' + monday + '.json';
+  if (force) name = 'gruppo-' + gid + '-' + Utilities.formatDate(now, TZ, 'yyyy-MM-dd_HH-mm-ss') + '-eliminato.json';
+  else if (bf.getFilesByName(name).hasNext()) return;
+  bf.createFile(name, f.getBlob().getDataAsString('UTF-8'), 'application/json');
+  const all = [], fi = bf.getFiles();
+  while (fi.hasNext()) all.push(fi.next());
+  all.sort(function (a, b) { return b.getName().localeCompare(a.getName()); });
+  all.slice(400).forEach(function (x) { x.setTrashed(true); });
+}
+
+// ------------------------------------------------------------------ prezzi da Google Finance
+// Scrive le formule GOOGLEFINANCE in un foglio nascosto e ne legge il risultato.
+function prezzi_(tickers, valute) {
+  const ss = spreadsheet_();
+  let sh = ss.getSheetByName('_prezzi');
+  if (!sh) { sh = ss.insertSheet('_prezzi'); sh.hideSheet(); }
+  sh.clear();
+  const ids = Object.keys(tickers).filter(function (k) { return codes_(tickers[k]).length; });
+  const cur = valute.filter(function (v, i) { return /^[A-Z]{3}$/.test(v) && v !== 'EUR' && valute.indexOf(v) === i; });
+  // più codici separati da spazio: vale il primo che risponde
+  const rows = ids.map(function (k) {
+    return [codes_(tickers[k]).reduceRight(function (rest, c) { return 'IFERROR(GOOGLEFINANCE("' + c + '","price"),' + rest + ')'; }, '"non trovato"').replace(/^/, '=')];
+  })
+    .concat(cur.map(function (v) { return ['=IFERROR(GOOGLEFINANCE("CURRENCY:' + v + 'EUR"),"non trovato")']; }));
+  const res = { prezzi: {}, cambi: {} };
+  if (!rows.length) return res;
+  sh.getRange(1, 1, rows.length, 1).setFormulas(rows);
+  let vals = [];
+  for (let i = 0; i < 4; i++) {
+    SpreadsheetApp.flush(); Utilities.sleep(1500 + i * 1500);
+    vals = sh.getRange(1, 1, rows.length, 1).getValues().map(function (r) { return r[0]; });
+    if (!vals.some(function (v) { return v === '' || /loading|caricamento/i.test(String(v)); })) break;
+  }
+  ids.forEach(function (k, i) { const v = vals[i]; res.prezzi[k] = typeof v === 'number' && v > 0 ? { v: v } : { err: String(v || 'nessun dato') }; });
+  cur.forEach(function (c, i) { const v = vals[ids.length + i]; if (typeof v === 'number' && v > 0) res.cambi[c] = Math.round(v * 100000) / 100000; });
+  sh.clear();
+  return res;
+}
+function codes_(t) { return String(t || '').toUpperCase().split(/[\s,;]+/).map(function (c) { return c.replace(/[^A-Z0-9:.\-_]/g, ''); }).filter(String).slice(0, 4); }
+
+// ------------------------------------------------------------------ aggiornamento automatico ogni sera
+// Si accende e si spegne dall'app (Impostazioni, "Prezzi aggiornati ogni sera"), oppure da qui con le due funzioni sotto.
+function serale_(on) {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'aggiornamentoSerale') ScriptApp.deleteTrigger(t); });
+  if (on) ScriptApp.newTrigger('aggiornamentoSerale').timeBased().everyDays(1).atHour(19).inTimezone(TZ).create();
+  return isSerale_();
+}
+function isSerale_() {
+  try { return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'aggiornamentoSerale'; }); } catch (e) { return false; }
+}
+/** Accende l'aggiornamento serale dei prezzi (verso le 19). */
+function attivaAggiornamentoSerale() { serale_(true); Logger.log('Fatto: ogni sera verso le 19 aggiorno i prezzi dei titoli che hanno il codice Google Finance.'); }
+/** Spegne l'aggiornamento serale dei prezzi. */
+function disattivaAggiornamentoSerale() { serale_(false); Logger.log('Aggiornamento serale spento.'); }
+function aggiornamentoSerale() {
+  const dow = Number(Utilities.formatDate(new Date(), TZ, 'u'));
+  if (dow > 5) return; // sabato e domenica i mercati sono chiusi
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const f = dataFile_(); if (!f) return;
+    const data = readData_(f);
+    const tickers = {}; data.titoli.forEach(function (t) { if (t.ticker) tickers[t.id] = t.ticker; });
+    const valute = (data.config.valute || []).concat(data.titoli.map(function (t) { return t.valuta; }));
+    const r = prezzi_(tickers, valute);
+    const oggi = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    let n = 0;
+    data.titoli.forEach(function (t) {
+      const p = r.prezzi[t.id];
+      if (p && p.v && (!t.prezzo || Math.abs(p.v / t.prezzo - 1) < 0.3)) { t.prezzo = p.v; t.prezzoAl = oggi; n++; } // scarta salti sospetti
+    });
+    if (Object.keys(r.cambi).length) { Object.keys(r.cambi).forEach(function (k) { data.config.cambi[k] = r.cambi[k]; }); data.config.cambiAl = 'Google Finance, ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy'); }
+    if (!n) return;
+    data.config.datiAl = oggi;
+    snapshot_(data, oggi);
+    data.aggiornato = new Date().toISOString();
+    writeData_(f, data);
+    props_().setProperty('sheetStale', '1'); // l'app ricostruisce il foglio alla prossima apertura
+  } finally {
+    lock.releaseLock();
+  }
+}
+// Stessi conti dell'app per il punto del giorno nel grafico
+function snapshot_(data, d) {
+  const c = data.config, fx = function (v) { return !v || v === 'EUR' ? 1 : ((c.cambi || {})[v] || 1); };
+  let tit = 0, car = 0;
+  data.titoli.forEach(function (t) {
+    const rows = data.acquisti.filter(function (a) { return a.titolo === t.id; });
+    const q = rows.reduce(function (s, a) { return s + a.quote; }, 0);
+    tit += q * (t.prezzo || 0) * fx(t.valuta);
+    car += rows.reduce(function (s, a) { return s + a.quote * a.prezzo; }, 0) * fx(t.valuta);
+  });
+  const r2 = function (v) { return Math.round(v * 100) / 100; };
+  const p = { d: d, dep: r2(data.depositi.reduce(function (s, x) { return s + x.importo; }, 0)), tit: r2(tit), car: r2(car), fon: r2(data.fondo.posizione), ver: r2(data.fondo.versato),
+    liq: r2((c.liquidi || []).reduce(function (s, x) { return s + (x.valore || 0); }, 0) + (c.daInvestire || 0)) };
+  data.storico = (data.storico || []).filter(function (x) { return x.d !== d; });
+  data.storico.push(p);
+  data.storico.sort(function (a, b) { return a.d.localeCompare(b.d); });
+}
+
+// ------------------------------------------------------------------ foglio Google di riepilogo
+const FMT = { eur: '#,##0.00 "€";-#,##0.00 "€";"-"', pct: '0.00%', n: '#,##0.###', data: 'dd/mm/yyyy' };
+
+function sheetUrl_() {
+  const id = props_().getProperty('sheetId');
+  if (!id) return null;
+  try { return SpreadsheetApp.openById(id).getUrl(); } catch (e) { return null; }
+}
+function spreadsheet_() {
+  const id = props_().getProperty('sheetId');
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) {} }
+  const ss = SpreadsheetApp.create(NOME_FOGLIO);
+  DriveApp.getFileById(ss.getId()).moveTo(folder_());
+  props_().setProperty('sheetId', ss.getId());
+  return ss;
+}
+function d_(iso) { return iso ? new Date(iso.slice(0, 10) + 'T12:00:00') : ''; }
+// cols: formati per colonna; over: { "riga,colonna": formato } per le celle che fanno eccezione
+function tab_(ss, name, title, headers, rows, cols, over) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  sh.clear();
+  sh.getRange(1, 1).setValue(title).setFontWeight('bold').setFontSize(13);
+  sh.getRange(3, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#163a44').setFontColor('#ffffff').setWrap(true);
+  over = over || {};
+  const vals = rows.map(function (r, ri) {
+    return headers.map(function (_, ci) {
+      const v = r[ci], f = over[ri + ',' + ci] || cols[ci];
+      if (f === 'data' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return d_(v);
+      return v == null ? '' : v;
+    });
+  });
+  if (vals.length) {
+    sh.getRange(4, 1, vals.length, headers.length).setValues(vals);
+    cols.forEach(function (f, ci) { if (FMT[f]) sh.getRange(4, ci + 1, vals.length, 1).setNumberFormat(FMT[f]); });
+    Object.keys(over).forEach(function (k) { const p = k.split(','); if (FMT[over[k]]) sh.getRange(4 + Number(p[0]), 1 + Number(p[1])).setNumberFormat(FMT[over[k]]); });
+  }
+  sh.setFrozenRows(3);
+  sh.setColumnWidth(1, 240);
+  return sh;
+}
+
+function buildSheet_(tabelle) {
+  const f = dataFile_();
+  if (!f) throw new Error('dati.json non trovato');
+  const data = readData_(f);
+  const ss = spreadsheet_();
+
+  // investimenti: le tabelle arrivano già calcolate dall'app, con gli stessi conti che vedi lì
+  tabelle.forEach(function (t) { tab_(ss, t.nome, t.titolo, t.h, t.rows, t.f, t.over); });
+
+  // movimenti
+  const M = data.movimenti || [];
+  tab_(ss, 'Movimenti', 'Entrate, uscite e giroconti', ['Data', 'Ora', 'Tipo', 'Categoria', 'Sottocategoria', 'Nota', 'Conto', 'Verso il conto', 'Importo €', 'Uscito dal conto €', 'Importo in valuta', 'Valuta'],
+    M.map(function (m) { return [m.d.slice(0, 10), m.d.slice(11, 16), m.t === 'e' ? 'Entrata' : m.t === 'g' ? 'Giroconto' : 'Uscita', m.t === 'g' ? '' : m.c, m.s || '', m.n || '', m.a || '', m.a2 || '', m.e, m.x != null ? m.x : '', m.cur ? m.v : '', m.cur || '']; }),
+    ['data', '', '', '', '', '', '', '', 'eur', 'eur', 'n', '']);
+
+  const mesi = {};
+  M.forEach(function (m) { if (m.t !== 'e' && m.t !== 'u') return; const k = m.d.slice(0, 7); mesi[k] = mesi[k] || { e: 0, u: 0 }; mesi[k][m.t] += m.e; });
+  tab_(ss, 'Mesi', 'Entrate e uscite mese per mese', ['Mese', 'Entrate', 'Uscite', 'Saldo'],
+    Object.keys(mesi).sort().reverse().map(function (k) { return [k, mesi[k].e, mesi[k].u, mesi[k].e - mesi[k].u]; }), ['', 'eur', 'eur', 'eur']);
+
+  // categorie anno per anno
+  const anni = Object.keys(M.reduce(function (o, m) { o[m.d.slice(0, 4)] = 1; return o; }, {})).sort().reverse();
+  const rows = [];
+  ['u', 'e'].forEach(function (t) {
+    const by = {};
+    M.filter(function (m) { return m.t === t; }).forEach(function (m) { by[m.c] = by[m.c] || {}; const y = m.d.slice(0, 4); by[m.c][y] = (by[m.c][y] || 0) + m.e; });
+    Object.keys(by).sort(function (a, b) { return tot_(by[b]) - tot_(by[a]); }).forEach(function (c) {
+      rows.push([t === 'u' ? 'Uscita' : 'Entrata', c].concat(anni.map(function (y) { return by[c][y] || 0; })).concat([tot_(by[c])]));
+    });
+  });
+  tab_(ss, 'Categorie', 'Categorie anno per anno', ['Tipo', 'Categoria'].concat(anni).concat(['Totale']), rows, ['', ''].concat(anni.map(function () { return 'eur'; })).concat(['eur']));
+
+  ['Sheet1', 'Foglio1', 'Foglio 1'].forEach(function (n) { const sh = ss.getSheetByName(n); if (sh && ss.getSheets().length > 1) ss.deleteSheet(sh); });
+  props_().deleteProperty('sheetStale');
+  return ss.getUrl();
+}
+function tot_(o) { return Object.keys(o).reduce(function (s, k) { return s + o[k]; }, 0); }
+
+/** Prova manuale: esegui questa funzione dall'editor per dare i permessi. */
+function prova() {
+  const f = dataFile_();
+  spreadsheet_();
+  isSerale_();
+  Logger.log(f ? 'Tutto pronto. Su Google Drive c\'è già dati.json nella cartella "Finanze": apri l\'app e collegala.'
+    : 'Tutto pronto. Cartella "Finanze" creata su Google Drive. Ora apri l\'app, collegala e scegli "Inizia da zero" oppure "Carica un dati.json".');
+}
