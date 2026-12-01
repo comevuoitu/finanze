@@ -5,10 +5,10 @@
    any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.4.1";
+const VERSION = "2.5";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
-const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti" };
+const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi" };
 (function migraChiavi() { // versions before 2.0 used "fin.": move only those six keys, once
   try { ["cfg", "cache", "pref", "gruppi", "gcoda", "inviti"].forEach(k => { const o = "fin." + k, n = "finanze." + k, v = localStorage.getItem(o); if (v != null) { if (localStorage.getItem(n) == null) localStorage.setItem(n, v); localStorage.removeItem(o); } }); } catch (e) {}
 })();
@@ -1405,12 +1405,44 @@ function membroCon(G, k) { // which member of this group the filter means, or nu
   const x = G.g.membri.find(y => y.pid !== G.io && y.nome.toLowerCase().trim() === nome);
   return x ? x.pid : null;
 }
-const partiteCon = (G, pid) => miePartite(G).filter(p => p.chi === pid);
+const partiteCon = (G, pid) => miePartite(G, VCOM).filter(p => p.chi === pid);
 const puoScrivere = G => G && (G.mio || G.perm === "modifica");
-function mioSaldo(G) { const S0 = Conti.saldi(G.g), out = {}; Object.keys(S0).forEach(cur => { const v = S0[cur][G.io] || 0; if (v) out[cur] = v; }); return out; }
-function miePartite(G) { // simplified transfers that involve me
-  const T = Conti.chiDeve(G.g), out = [];
-  Object.keys(T).forEach(cur => T[cur].forEach(t => { if (t.da === G.io) out.push({ chi: t.a, c: -t.c, cur }); else if (t.a === G.io) out.push({ chi: t.da, c: t.c, cur }); }));
+// ---- exchange rates for shared groups (2.5): the European Central Bank's daily rates through the free Frankfurter
+// service (only currency codes leave the phone), kept on the device; the owner's own rates fill the gaps.
+let CAMBIW = load(LS.cambi) || { r: {}, data: "", at: 0, ko: 0 };
+const CAMBI = () => Object.assign({}, S.data ? (CF().cambi || {}) : {}, CAMBIW.r);
+const cambiDel = () => CAMBIW.data ? dmy(CAMBIW.data) : (S.data && CF().cambiAl) || "oggi";
+async function aggiornaCambi(curs) {
+  const serve = curs.filter(c => c !== "EUR"); if (!serve.length || aggiornaCambi.va) return;
+  const manca = serve.some(c => !CAMBI()[c]);
+  if (!manca && Date.now() - (CAMBIW.at || 0) < 6 * 3600e3) return;
+  if (Date.now() - (CAMBIW.ko || 0) < 10 * 60e3) return;
+  aggiornaCambi.va = true;
+  try {
+    const r = await fetch("https://api.frankfurter.dev/v1/latest", { cache: "no-store" }), j = await r.json();
+    if (!j || !j.rates) throw new Error("cambi");
+    const n = {}; Object.keys(j.rates).forEach(c => { if (j.rates[c] > 0) n[c] = Math.round(1e6 / j.rates[c]) / 1e6; });
+    CAMBIW = { r: Object.assign({}, CAMBIW.r, n), data: j.date || todayISO(), at: Date.now(), ko: 0 }; save(LS.cambi, CAMBIW); render();
+  } catch (e) { CAMBIW.ko = Date.now(); save(LS.cambi, CAMBIW); }
+  finally { aggiornaCambi.va = false; }
+}
+const valuteDi = g => [...new Set(g.voci.map(v => v.valuta))].sort((a, b) => (b === g.valuta) - (a === g.valuta) || a.localeCompare(b));
+// the currency a group is shown in: what the person chose for it, otherwise the group's own currency; "" = each currency apart
+function vistaValuta(G) {
+  const vs = valuteDi(G.g); if (vs.length < 2) return "";
+  const p = (S.pref.gv || {})[G.key];
+  return p === "" ? "" : vs.includes(p) ? p : vs.includes(G.g.valuta) ? G.g.valuta : vs[0];
+}
+let VCOM = ""; // the currency of the overview in Comuni, while it is drawn
+function mioSaldo(G, T) {
+  const B = T ? Conti.saldiIn(G.g, T, CAMBI()) : null;
+  if (B) return B[G.io] ? { [T]: B[G.io] } : {};
+  const S0 = Conti.saldi(G.g), out = {}; Object.keys(S0).forEach(cur => { const v = S0[cur][G.io] || 0; if (v) out[cur] = v; }); return out;
+}
+function miePartite(G, T) { // simplified transfers that involve me
+  if (T) { const TT = Conti.chiDeveIn(G.g, T, CAMBI()); if (TT) return TT.filter(t => t.da === G.io || t.a === G.io).map(t => t.da === G.io ? { chi: t.a, c: -t.c, cur: T } : { chi: t.da, c: t.c, cur: T }); }
+  const T0 = Conti.chiDeve(G.g), out = [];
+  Object.keys(T0).forEach(cur => T0[cur].forEach(t => { if (t.da === G.io) out.push({ chi: t.a, c: -t.c, cur }); else if (t.a === G.io) out.push({ chi: t.da, c: t.c, cur }); }));
   return out;
 }
 const scriptId = url => (String(url).match(/\/macros\/s\/([A-Za-z0-9_-]+)\/exec/) || [])[1];
@@ -1508,9 +1540,12 @@ function incollaInvitoForm() {
 const iniz = n => esc(String(n || "?").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase());
 const icoG = (g, size) => g.img ? `<span class="gico" style="width:${size}px;height:${size}px;background-image:url('${esc(g.img)}')"></span>` : `<span class="gico" style="width:${size}px;height:${size}px;background:${esc(g.colore || "#01796F")};font-size:${Math.round(size * 0.4)}px">${iniz(g.nome)}</span>`;
 function sommario(G) {
-  const S0 = mioSaldo(G), cur = Object.keys(S0);
+  const S0 = mioSaldo(G, VCOM), cur = Object.keys(S0);
   if (!cur.length) return `<div class="t2">in pari</div>`;
   return cur.map(c => S0[c] > 0 ? `<div class="gsal" style="color:${OWED}"><span>ti devono</span><b class="num">${fc(S0[c], c)}</b></div>` : `<div class="gsal" style="color:${OWE}"><span>devi dare</span><b class="num">${fc(-S0[c], c)}</b></div>`).join("");
+}
+function sceltaValuta(scope, valute, scelta) {
+  return `<div class="chips gval" role="group" aria-label="Valuta dei saldi"><span class="small" style="align-self:center;margin-right:2px">Mostra in</span>${valute.map(c => `<button type="button" data-gval="${esc(c)}" data-scope="${esc(scope)}" aria-pressed="${scelta === c}">${esc(c)}</button>`).join("")}<button type="button" data-gval="" data-scope="${esc(scope)}" aria-pressed="${!scelta}">Valute separate</button></div>`;
 }
 function rigaGruppo(G, con) {
   if (con) {
@@ -1520,7 +1555,7 @@ function rigaGruppo(G, con) {
       ${P.length ? P.map(p => `<div class="t2" style="color:${p.c > 0 ? OWED : OWE}">${p.c > 0 ? `${nm} ti deve ${fc(p.c, p.cur)}` : `Devi ${fc(-p.c, p.cur)} a ${nm}`}</div>`).join("") : `<div class="t2">In pari con ${nm}</div>`}</div>
       <div class="r">${Object.keys(som).length ? Object.keys(som).map(c => som[c] > 0 ? `<div class="gsal" style="color:${OWED}"><span>ti deve</span><b class="num">${fc(som[c], c)}</b></div>` : `<div class="gsal" style="color:${OWE}"><span>devi dare</span><b class="num">${fc(-som[c], c)}</b></div>`).join("") : `<div class="t2">in pari</div>`}</div></a>`;
   }
-  const P = miePartite(G).slice(0, 3);
+  const P = miePartite(G, VCOM).slice(0, 3);
   return `<a class="row grow" href="#gruppo/${esc(G.key)}">${icoG(G.g, 46)}<div><div class="t1">${esc(G.g.nome)}</div>
     ${P.map(p => `<div class="t2" style="color:${p.c > 0 ? OWED : OWE}">${p.c > 0 ? `${esc(nomeIn(G.g, p.chi, G.io))} ti deve ${fc(p.c, p.cur)}` : `Devi ${fc(-p.c, p.cur)} a ${esc(aChi(G.g, p.chi, G.io))}`}</div>`).join("")}
     ${!G.mio ? `<div class="t2">${G.inv.revocato ? "invito revocato" : G.perm === "modifica" ? "invito: puoi aggiungere spese" : "invito: solo guardare"}</div>` : ""}</div>
@@ -1532,9 +1567,14 @@ ROUTES.comuni = () => {
   const all = gruppiTutti(), cest = gruppiTutti(true).filter(G => G.cest).sort((a, b) => b.cest.localeCompare(a.cest));
   const opz = chiOpzioni(all), chi = opz.some(o => o.k === GS.chi) ? GS.chi : "", chiNome = chi ? opz.find(o => o.k === chi).label : "";
   const vis = chi ? all.filter(G => membroCon(G, chi)) : all;
+  // currency of the overview: chosen by the person, otherwise the euro when there is more than one currency
+  const valAll = [...new Set(all.flatMap(G => G.g.voci.map(v => v.valuta)))].sort((a, b) => (b === "EUR") - (a === "EUR") || a.localeCompare(b));
+  if (valAll.length > 1) aggiornaCambi(valAll);
+  const pc = S.pref.gvCom, voluta = valAll.length < 2 ? "" : pc === "" ? "" : valAll.includes(pc) ? pc : valAll.includes("EUR") ? "EUR" : valAll[0];
+  VCOM = voluta && all.every(G => valuteDi(G.g).every(c => c === voluta || CAMBI()[c] || c === "EUR") && (voluta === "EUR" || CAMBI()[voluta])) ? voluta : "";
   const attivi = ordina(vis.filter(G => !G.arch)), arch = ordina(vis.filter(G => G.arch));
   const tot = {};
-  attivi.forEach(G => { if (chi) partiteCon(G, membroCon(G, chi)).forEach(p => { tot[p.cur] = (tot[p.cur] || 0) + p.c; }); else { const s0 = mioSaldo(G); Object.keys(s0).forEach(c => { tot[c] = (tot[c] || 0) + s0[c]; }); } });
+  attivi.forEach(G => { if (chi) partiteCon(G, membroCon(G, chi)).forEach(p => { tot[p.cur] = (tot[p.cur] || 0) + p.c; }); else { const s0 = mioSaldo(G, VCOM); Object.keys(s0).forEach(c => { tot[c] = (tot[c] || 0) + s0[c]; }); } });
   const ric = Object.keys(tot).filter(c => tot[c] > 0), dar = Object.keys(tot).filter(c => tot[c] < 0);
   const riga = G => rigaGruppo(G, chi ? membroCon(G, chi) : null);
   const mine = attivi.filter(G => G.mio), loro = attivi.filter(G => !G.mio), pari = chi ? [] : attivi.filter(inPari);
@@ -1545,7 +1585,8 @@ ROUTES.comuni = () => {
       ${!ric.length && !dar.length ? `<div class="big" style="font-size:32px">${chi ? "Siete in pari" : "Sei in pari"}</div>` : ""}
       ${ric.length ? `<div class="tot" style="color:${OWED}"><span>${chi ? "ti deve" : "devi ricevere"}</span><b class="num">${ric.map(c => fc(tot[c], c)).join(" + ")}</b></div>` : ""}
       ${dar.length ? `<div class="tot" style="color:${OWE}"><span>devi dare</span><b class="num">${dar.map(c => fc(-tot[c], c)).join(" + ")}</b></div>` : ""}
-      <div class="small">${chi ? "Secondo «chi deve a chi» di ogni gruppo. " : ""}Le valute non si convertono tra loro.</div></section>
+      <div class="small">${chi ? "Secondo «chi deve a chi» di ogni gruppo. " : ""}${VCOM ? `Tutto in ${esc(VCOM)}, al cambio BCE del ${esc(cambiDel())}.` : valAll.length > 1 ? (voluta ? "Per convertire le valute servono i cambi: connettiti a internet." : "Valute separate, senza conversione.") : ""}</div></section>
+    ${valAll.length > 1 ? sceltaValuta("com", valAll, VCOM || (voluta ? voluta : "")) : ""}
     <div class="actions">${S.data ? `<button class="btn primary" data-act="nuovogruppo">${IC.plus} Nuovo gruppo</button><button class="btn" data-act="splitwise">Importa da Splitwise</button>` : ""}<button class="btn" data-act="incolla">Ho un link di invito</button>${all.length ? `<button class="btn" data-act="xlscomuni">${IC.dl} Excel</button>` : ""}</div>
     <input type="file" id="swfile" accept=".csv,text/csv" multiple hidden>
     ${vuoto ? `<div class="empty">Ancora nessun gruppo. ${S.data ? "Crea un gruppo per dividere le spese con altre persone, oppure importa i tuoi gruppi da Splitwise." : "Apri il link di invito che ti hanno mandato."}</div>` : ""}
@@ -1580,7 +1621,10 @@ ROUTES.gruppo = key => {
   const G = gruppoDa(key);
   if (!G) { caricaGruppi(); return { title: "Gruppo", back: "comuni", tab: "comuni", html: `<div class="empty">Gruppo non trovato. Se è nuovo, aspetta qualche secondo.</div>` }; }
   caricaGruppi();
-  const g = G.g, io = G.io, S0 = Conti.saldi(g), my = mioSaldo(G), T = Conti.chiDeve(g), w = puoScrivere(G) && !(G.inv && G.inv.revocato) && !G.cest;
+  const g = G.g, io = G.io, S0 = Conti.saldi(g), T = Conti.chiDeve(g), w = puoScrivere(G) && !(G.inv && G.inv.revocato) && !G.cest;
+  const vs = valuteDi(g), voluta = vistaValuta(G); if (vs.length > 1) aggiornaCambi(vs);
+  const B = voluta ? Conti.saldiIn(g, voluta, CAMBI()) : null, vg = B ? voluta : "", my = mioSaldo(G, vg);
+  const TT = vg ? Conti.chiDeveIn(g, vg, CAMBI()) : null, piuValute = Object.keys(S0).filter(c => Object.values(S0[c]).some(v => v)).length > 1;
   const q = GS.q.trim().toLowerCase();
   const voci = g.voci.slice().sort((a, b) => b.data.localeCompare(a.data) || (b.t || "").localeCompare(a.t || "")).filter(v => !q || [v.desc, v.cat, v.note].some(x => x && x.toLowerCase().includes(q)) || Conti.fmtCents(v.tot, v.valuta).includes(q));
   let lista = "", mese = "";
@@ -1590,20 +1634,45 @@ ROUTES.gruppo = key => {
   const myLines = Object.keys(my).length ? Object.keys(my).map(c => my[c] > 0 ? `<div class="tot" style="color:${OWED}"><span>ti devono</span><b class="num">${fc(my[c], c)}</b></div>` : `<div class="tot" style="color:${OWE}"><span>devi dare</span><b class="num">${fc(-my[c], c)}</b></div>`).join("") : `<div class="big" style="font-size:28px">${io ? "Sei in pari" : "Tutti in pari"}</div>`;
   return { title: g.nome, back: "comuni", tab: "comuni", fab: w ? "spesa" : null, html: `
     <section class="hero ghero">${icoG(g, 56)}<div>${!io && !G.mio ? `<button class="btn" data-act="chisono" data-key="${esc(key)}">Scegli chi sei</button>` : myLines}
-      <div class="small">${g.membri.length} persone, valuta ${esc(g.valuta)}${G.arch ? ", archiviato" : ""}</div></div></section>
+      <div class="small">${g.membri.length} persone, valuta ${esc(g.valuta)}${G.arch ? ", archiviato" : ""}${vg && piuValute ? `. Saldi in ${esc(vg)} al cambio BCE del ${esc(cambiDel())}` : ""}</div></div></section>
     ${G.cest ? `<div class="callout"><b>Questo gruppo è nel cestino</b><span>${giorniRestano(G.cest) > 0 ? `Si svuota tra ${giorniRestano(G.cest)} giorni.` : "Si svuota oggi."} Recuperalo per modificarlo${G.mio ? " e per far tornare a funzionare gli inviti" : ""}.</span><div class="chips"><button type="button" data-act="recupera" data-key="${esc(key)}">Recupera</button></div></div>` : ""}
     ${!G.mio ? `<div class="callout"><span>${G.inv.revocato ? "<b>Questo invito è stato revocato.</b> Vedi l'ultima copia salvata sul telefono." : `Sei invitato in questo gruppo: ${G.perm === "modifica" ? "puoi aggiungere e modificare le spese" : "puoi solo guardare"}.`} ${io ? `Sei ${esc(g.membri.find(m => m.pid === io)?.nome || "?")}, <a href="#gruppo/${esc(key)}" data-act="chisono" data-key="${esc(key)}">cambia</a>.` : ""}</span></div>` : ""}
     <div class="actions">${w ? `<button class="btn primary" data-act="spesa" data-key="${esc(key)}">${IC.plus} Spesa</button><button class="btn" data-act="pagamento" data-key="${esc(key)}">Registra un pagamento</button>` : ""}
       <button class="btn" data-act="xlsgruppo" data-key="${esc(key)}">${IC.dl} Excel</button>${G.mio ? `${!G.cest ? `<button class="btn" data-act="inviti" data-key="${esc(key)}">Invita</button><button class="btn" data-act="gruppoform" data-key="${esc(key)}">Gruppo</button>` : ""}` : ""}</div>
+    ${vs.length > 1 && vista !== "spese" ? sceltaValuta(key, vs, vg) + (voluta && !B ? `<div class="note">Per convertire le valute servono i cambi: connettiti a internet.</div>` : "") : ""}
     <div class="seg" role="group" aria-label="Vista"><button data-gv="spese" aria-pressed="${vista === "spese"}">Spese</button><button data-gv="saldi" aria-pressed="${vista === "saldi"}">Saldi</button><button data-gv="chi" aria-pressed="${vista === "chi"}">Chi deve a chi</button></div>
     ${vista === "spese" ? `<div class="search"><input id="gq" type="search" placeholder="Cerca nelle spese del gruppo" value="${esc(GS.q)}" autocomplete="off"></div>
       <div class="group">${lista || `<div class="empty">${q ? "Nessuna spesa trovata" : "Ancora nessuna spesa. Tocca + per aggiungerne una."}</div>`}</div>` : ""}
     ${vista === "saldi" ? `<div class="group">${g.membri.map(m => `<div class="row" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="gico" style="width:38px;height:38px;background:var(--raise);color:var(--ink)">${iniz(m.nome)}</span><div class="t1">${esc(m.pid === io ? m.nome + " (tu)" : m.nome)}</div>
-      <div class="r">${curs.map(c => { const v = S0[c][m.pid] || 0; return !v ? `<div class="t2">in pari${curs.length > 1 ? " in " + c : ""}</div>` : `<div class="num" style="color:${v > 0 ? OWED : OWE};font-weight:800">${v > 0 ? "riceve " : "deve "}${fc(Math.abs(v), c)}</div>`; }).join("")}</div></div>`).join("")}</div>` : ""}
-    ${vista === "chi" ? (curs.some(c => T[c].length) ? curs.filter(c => T[c].length).map(c => `<div class="sec-h"><h2>In ${esc(c)}</h2></div><div class="group">${T[c].map(t => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">${esc(nomeIn(g, t.da, io))} ${t.da === io ? "dai" : "dà"} ${fc(t.c, c)}</div><div class="t2">a ${esc(aChi(g, t.a, io))}</div></div>
+      <div class="r">${B ? (() => { const v = B[m.pid] || 0; return !v ? `<div class="t2">in pari</div>` : `<div class="num" style="color:${v > 0 ? OWED : OWE};font-weight:800">${v > 0 ? "riceve " : "deve "}${fc(Math.abs(v), vg)}</div>`; })()
+        : curs.map(c => { const v = S0[c][m.pid] || 0; return !v ? `<div class="t2">in pari${curs.length > 1 ? " in " + c : ""}</div>` : `<div class="num" style="color:${v > 0 ? OWED : OWE};font-weight:800">${v > 0 ? "riceve " : "deve "}${fc(Math.abs(v), c)}</div>`; }).join("")}</div></div>`).join("")}</div>` : ""}
+    ${vista === "chi" && TT ? (TT.length ? `<div class="sec-h"><h2>In ${esc(vg)}</h2></div><div class="group">${TT.map(t => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">${esc(nomeIn(g, t.da, io))} ${t.da === io ? "dai" : "dà"} ${fc(t.c, vg)}</div><div class="t2">a ${esc(aChi(g, t.a, io))}</div></div>
+      ${w ? `<button class="btn" data-act="registra" data-key="${esc(key)}" data-da="${esc(t.da)}" data-a="${esc(t.a)}" data-c="${t.c}" data-cur="${esc(vg)}" data-conv="${piuValute ? 1 : ""}">Registra</button>` : ""}</div>`).join("")}</div>
+      <div class="note">È il numero minimo di passaggi di soldi per mettere tutti in pari${piuValute ? `, con le altre valute convertite in ${esc(vg)} al cambio BCE del ${esc(cambiDel())}. Registrando un pagamento, prima converto i saldi in ${esc(vg)}: così i conti tornano anche se il cambio poi si muove` : ""}.</div>
+      ${w && piuValute ? `<div class="actions"><button class="btn" data-act="convertiG" data-key="${esc(key)}" data-cur="${esc(vg)}">Converti tutti i saldi in ${esc(vg)}</button></div>` : ""}` : `<div class="empty">Tutti in pari.</div>`) : ""}
+    ${vista === "chi" && !TT ? (curs.some(c => T[c].length) ? curs.filter(c => T[c].length).map(c => `<div class="sec-h"><h2>In ${esc(c)}</h2></div><div class="group">${T[c].map(t => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">${esc(nomeIn(g, t.da, io))} ${t.da === io ? "dai" : "dà"} ${fc(t.c, c)}</div><div class="t2">a ${esc(aChi(g, t.a, io))}</div></div>
       ${w ? `<button class="btn" data-act="registra" data-key="${esc(key)}" data-da="${esc(t.da)}" data-a="${esc(t.a)}" data-c="${t.c}" data-cur="${esc(c)}">Registra</button>` : ""}</div>`).join("")}</div>`).join("") + `<div class="note">È il numero minimo di passaggi di soldi per mettere tutti in pari, valuta per valuta.</div>` : `<div class="empty">Tutti in pari.</div>`) : ""}
     ${!G.cest ? `<div class="actions" style="margin-top:22px"><button class="btn" data-act="archivia" data-key="${esc(key)}">${G.arch ? "Togli dall'archivio" : "Metti in archivio"}</button><button class="btn danger" data-act="cestina" data-key="${esc(key)}">${G.mio ? "Elimina il gruppo" : "Togli da questa app"}</button></div>` : ""}` };
 };
+
+// ---- converting the balances of a group into one currency: two "Cambio valuta" entries per other currency
+function convertiForm(key, a, poi) {
+  const G = gruppoDa(key); if (!G) return;
+  const S0 = Conti.saldi(G.g), altre = Object.keys(S0).filter(c => c !== a && Object.values(S0[c]).some(v => v)), k = CAMBI();
+  const r = c => c === "EUR" ? 1 : k[c], manca = altre.filter(c => !r(c)).concat(r(a) ? [] : [a]);
+  if (manca.length) return toast("Mancano i cambi per " + manca.join(", ") + ": connettiti a internet e riprova");
+  openSheet(`<h2>Converti i saldi in ${esc(a)}</h2>
+    <div class="callout" style="margin-top:10px"><span>${poi ? "Prima di registrare il pagamento, " : ""}aggiungo al gruppo ${altre.length * 2} voci «Cambio valuta»: i saldi in ${esc(altre.join(", "))} vanno a zero e diventano saldi in ${esc(a)}, al cambio BCE del ${esc(cambiDel())}. Le spese restano come sono. Se cambi idea, elimina quelle voci.</span></div>
+    <div class="group" style="margin-top:10px">${altre.map(c => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div class="t1">1 ${esc(c)}</div><div class="v num">${(r(c) / r(a)).toFixed(4).replace(".", ",")} ${esc(a)}</div></div>`).join("")}</div>
+    <div class="actions" style="margin-top:12px"><button class="btn" data-close>Annulla</button><button class="btn primary" id="cv-ok">${poi ? "Converti e registra" : "Converti"}</button></div>`);
+  $("#cv-ok").onclick = () => {
+    let n = 0; const base = uid("c").replace(/[^A-Za-z0-9]/g, "");
+    const V = Conti.vociCambio(G.g, a, k, () => base + "k" + (n++), todayISO());
+    closeSheet(); V.forEach((voce, i) => opG(G, { tipo: "voce", voce }, i === V.length - 1 && !poi ? `Saldi convertiti in ${a}` : undefined));
+    if (poi) { const G2 = gruppoDa(key), TT = Conti.chiDeveIn(G2.g, a, k) || [], t = TT.find(x => x.da === poi.da && x.a === poi.a);
+      setTimeout(() => pagamentoForm(key, { da: poi.da, a: poi.a, c: t ? t.c : poi.c, cur: a }), 50); }
+  };
+}
 
 // ---- archive and trash
 function archivia(G, si) {
@@ -2089,6 +2158,7 @@ document.addEventListener("click", async e => {
   }
   const vo = t.closest("[data-voce]"); if (vo) { const [k, id] = vo.dataset.voce.split("|"); return spesaForm(k, id); }
   const gv = t.closest("[data-gv]"); if (gv) { GS.vista = gv.dataset.gv; return render(); }
+  const gval = t.closest("[data-gval]"); if (gval) { const sc = gval.dataset.scope; if (sc === "com") S.pref.gvCom = gval.dataset.gval; else S.pref.gv = Object.assign({}, S.pref.gv, { [sc]: gval.dataset.gval }); save(LS.pref, S.pref); return render(); }
   const go2 = t.closest("[data-gord]"); if (go2) { S.pref.gord = go2.dataset.gord; save(LS.pref, S.pref); return render(); }
   const mv = t.closest("[data-mov]"); if (mv) return movForm(mv.dataset.mov);
   const go = t.closest("[data-go]"); if (go) { location.hash = go.dataset.go; return; }
@@ -2122,7 +2192,8 @@ document.addEventListener("click", async e => {
     nuovogruppo: () => gruppoForm(null), splitwise: () => $("#swfile").click(), incolla: incollaInvitoForm, nomeio: () => nomeIoForm(),
     chisono: () => { e.preventDefault(); const G = gruppoDa(act.dataset.key); if (G && G.inv) chiSonoForm(G.inv); },
     spesa: () => spesaForm(act.dataset.key), pagamento: () => pagamentoForm(act.dataset.key),
-    registra: () => pagamentoForm(act.dataset.key, { da: act.dataset.da, a: act.dataset.a, c: +act.dataset.c, cur: act.dataset.cur }),
+    registra: () => { const pr = { da: act.dataset.da, a: act.dataset.a, c: +act.dataset.c, cur: act.dataset.cur }; act.dataset.conv ? convertiForm(act.dataset.key, pr.cur, pr) : pagamentoForm(act.dataset.key, pr); },
+    convertiG: () => convertiForm(act.dataset.key, act.dataset.cur),
     xlsgruppo: () => { const G = gruppoDa(act.dataset.key); if (G) excelGruppi([G], "Spese comuni - " + G.g.nome.replace(/[\\/:*?"<>|]/g, "") + ".xlsx"); },
     xlscomuni: () => { const L = gruppiTutti(); if (!L.length) return toast("Nessun gruppo"); excelGruppi(L, "Spese comuni - tutti i gruppi.xlsx"); },
     inviti: () => invitiForm(act.dataset.key), gruppoform: () => gruppoForm(act.dataset.key),

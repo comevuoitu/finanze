@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.4.1. Vale per l'app 2.4.1 e per lo script Google 2.2.
+Versione della guida: 2.5. Vale per l'app 2.5 e per lo script Google 2.2.
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -20,7 +20,7 @@ Finanze è un'app per tenere sotto controllo i propri soldi in tre modi:
 2. **Lo script Google** (`Code.gs`): un piccolo programma che ognuno mette nel **proprio** account Google. Fa da ponte tra l'app e il proprio Google Drive e prende i prezzi da Google Finance. È protetto da una **chiave segreta** scelta da te.
 3. **I dati**: un file `dati.json` nella cartella **Finanze** del **tuo** Google Drive, un file per ogni gruppo di spese comuni nella cartella **Finanze/spese-comuni**, più un foglio Google di riepilogo che si aggiorna da solo.
 
-Chi gestisce l'app non vede i tuoi dati: l'app gira nel tuo browser e parla solo con il tuo script. I tuoi dati stanno solo sul tuo Drive.
+Chi gestisce l'app non vede i tuoi dati: l'app gira nel tuo browser e parla solo con il tuo script. L'unica eccezione sono i cambi delle valute nelle spese comuni, che l'app chiede a un servizio pubblico gratuito (Frankfurter, con i cambi della Banca centrale europea): a quel servizio non arriva nessun dato tuo, solo la richiesta dei cambi del giorno. I tuoi dati stanno solo sul tuo Drive.
 
 L'app fa calcoli indicativi per aiutarti a capire dove sono i tuoi soldi. Non è una consulenza finanziaria e non tiene conto di commissioni, tasse sulle vendite e arrotondamenti delle quote.
 
@@ -270,10 +270,21 @@ Per modificare o eliminare una spesa, toccala nell'elenco. **Elimina** chiede di
 ### Rimborsi, saldi e chi deve a chi
 
 - **Registra un pagamento**: un rimborso tra due persone, per esempio "Anna mi ha dato 50 €". Entra nei saldi come una voce a parte.
-- **Saldi**: per ogni persona, quanto deve ricevere (verde) o dare (arancione), valuta per valuta.
-- **Chi deve a chi**: il numero minimo di passaggi di soldi per mettere tutti in pari, separato per valuta. Accanto a ogni passaggio, **Registra** apre il pagamento già compilato.
-- In **Comuni**, in alto, **Nel complesso** somma i tuoi saldi di tutti i gruppi: "devi ricevere" e "devi dare", separati per valuta (per esempio `120,50 € + 15,00 £`). Le valute non si convertono tra loro. Sotto ogni gruppo ci sono le tue partite con le altre persone, per esempio "Anna ti deve 25,00 €".
+- **Saldi**: per ogni persona, quanto deve ricevere (verde) o dare (arancione).
+- **Chi deve a chi**: il numero minimo di passaggi di soldi per mettere tutti in pari. Accanto a ogni passaggio, **Registra** apre il pagamento già compilato.
+- In **Comuni**, in alto, **Nel complesso** somma i tuoi saldi di tutti i gruppi: "devi ricevere" e "devi dare". Sotto ogni gruppo ci sono le tue partite con le altre persone, per esempio "Anna ti deve 25,00 €".
 - **Excel**: nel gruppo scarica un file con tre fogli (Spese con la divisione per persona, Saldi, Chi deve a chi); in **Comuni** (o in **Impostazioni**) c'è l'Excel con tutti i gruppi insieme.
+
+### Gruppi con più valute
+
+Se nelle spese ci sono più valute, per esempio un viaggio con spese in euro, dollari e sterline, saldi e "chi deve a chi" si possono vedere **tutti in una valuta**, al cambio del giorno della Banca centrale europea.
+
+- In **Saldi** e in **Chi deve a chi** compare **Mostra in**: scegli una delle valute usate nel gruppo, oppure **Valute separate** per vederle una per una come prima. Di partenza l'app usa la valuta del gruppo. La scelta resta salvata per ogni gruppo.
+- In **Comuni**, sotto **Nel complesso**, lo stesso **Mostra in** vale per il riepilogo di tutti i gruppi; di partenza è l'euro.
+- Per i cambi serve la rete: l'app li prende una volta ogni qualche ora e li tiene sul telefono. Senza cambi mostra le valute separate e lo dice.
+- **Registrare i pagamenti**: quando tocchi **Registra** su un passaggio in una valuta sola ma nel gruppo ci sono saldi in altre valute, l'app ti chiede prima di **convertire i saldi**: aggiunge al gruppo due voci «Cambio valuta» per ogni altra valuta, che portano a zero i saldi in quella valuta e li trasformano nella valuta scelta, al cambio di quel giorno. Le spese restano come sono. Così i conti tornano anche se poi il cambio si muove. Se cambi idea, elimina quelle voci. Lo stesso si fa in un colpo con **Converti tutti i saldi in …**, sotto "Chi deve a chi".
+
+Esempio: Marco ha pagato un hotel da 300 $ per tre, Anna una cena da 90 € e Carlo un treno da 60 £. Con 1 $ = 0,80 € e 1 £ = 1,25 €, in euro Marco riceve 105,00 €, Anna deve 45,00 € e Carlo 60,00 €.
 
 Le spese si possono aggiungere anche senza rete: restano sul telefono e partono appena torna la connessione (in alto in Comuni compare "N modifiche da salvare"). Creare un gruppo, invitare e importare richiedono la rete.
 

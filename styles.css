@@ -308,3 +308,5 @@ details.arch summary { cursor: pointer; font-weight: 750; color: var(--muted); p
   body.guest .tabs .brand { display: none; }
   body.guest .sheet, body.guest .toast { left: 50%; }
 }
+/* 2.5: currency of the balances */
+.chips.gval { margin: 10px 0 2px; flex-wrap: wrap; }

@@ -2,6 +2,12 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+2.5 (01/12/2026)
+- Spese comuni con più valute: saldi, "chi deve a chi" e il riepilogo di Comuni si possono vedere tutti in una valuta, al cambio del giorno della Banca centrale europea; con "Mostra in" scegli la valuta tra quelle usate, oppure "Valute separate". La scelta resta salvata per ogni gruppo.
+- Registrando un pagamento, se nel gruppo ci sono saldi in altre valute, l'app prima li converte con due voci "Cambio valuta" per valuta (si possono eliminare). C'è anche "Converti tutti i saldi in …".
+- I cambi arrivano dal servizio pubblico Frankfurter: non riceve nessun dato, solo la richiesta dei cambi del giorno.
+Script Google: non cambia (resta la 2.2).
+
 2.4.1 (30/11/2026)
 - Guida: installazione passo per passo su iPhone e iPad, Android, Mac e Windows, con i browser consigliati e come disinstallare.
 Script Google: non cambia (resta la 2.2).
