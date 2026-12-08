@@ -2,6 +2,11 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+2.5.1 (08/12/2026)
+- Import da Money Manager più robusto: legge l'export in italiano e in inglese, con le date in qualunque forma (data, numero di Excel o testo) e con la riga dei titoli anche non in cima.
+- Mentre importa, un pannello mostra cosa sta facendo; alla fine dice quanti movimenti ha trovato e, per quelli saltati, il motivo. Un file .xls vecchio o non leggibile dà un messaggio chiaro.
+Script Google: non cambia (resta la 2.2).
+
 2.5 (01/12/2026)
 - Spese comuni con più valute: saldi, "chi deve a chi" e il riepilogo di Comuni si possono vedere tutti in una valuta, al cambio del giorno della Banca centrale europea; con "Mostra in" scegli la valuta tra quelle usate, oppure "Valute separate". La scelta resta salvata per ogni gruppo.
 - Registrando un pagamento, se nel gruppo ci sono saldi in altre valute, l'app prima li converte con due voci "Cambio valuta" per valuta (si possono eliminare). C'è anche "Converti tutti i saldi in …".

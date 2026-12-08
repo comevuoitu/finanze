@@ -310,3 +310,8 @@ details.arch summary { cursor: pointer; font-weight: 750; color: var(--muted); p
 }
 /* 2.5: currency of the balances */
 .chips.gval { margin: 10px 0 2px; flex-wrap: wrap; }
+/* 2.5.1: progress inside a panel */
+.prog { display: flex; align-items: center; gap: 14px; margin: 18px 0 8px; }
+.spin { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent, #01796F); animation: giro .8s linear infinite; }
+@keyframes giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }

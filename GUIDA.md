@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.5. Vale per l'app 2.5 e per lo script Google 2.2.
+Versione della guida: 2.5.1. Vale per l'app 2.5.1 e per lo script Google 2.2.
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -91,7 +91,7 @@ L'app fa calcoli indicativi per aiutarti a capire dove sono i tuoi soldi. Non è
 
 **Risultato atteso:** si apre la pagina **Movimenti**, in alto a destra compare "Salvato", e sul tuo Google Drive, nella cartella **Finanze**, compare il file `dati.json`. Il foglio **Finanze (riepilogo)** si riempie dopo qualche secondo.
 
-**Se usavi Money Manager:** dopo "Inizia da zero" vai in **Impostazioni**, **Importa da Money Manager**, e scegli il file Excel esportato da Money Manager. L'app aggiunge tutti i movimenti con le loro categorie, sottocategorie, conti e valute. Si può ripetere più avanti con un export nuovo: aggiunge solo i movimenti che mancano.
+**Se usavi Money Manager:** in Money Manager esporta i dati in **Excel (.xlsx)**. Poi in Finanze, dopo "Inizia da zero", vai in **Impostazioni**, **Importa da Money Manager**, e scegli quel file. Un pannello mostra cosa sta facendo (con qualche migliaio di righe ci vogliono pochi secondi), poi quanti movimenti ha trovato e quanti sono nuovi: tocca **Aggiungi**. L'app aggiunge i movimenti con categorie, sottocategorie, conti e valute. Legge l'export in italiano e in inglese; salta i trasferimenti tra conti e ti dice quante righe ha saltato e perché. Si può ripetere più avanti con un export nuovo: aggiunge solo i movimenti che mancano. Se ti dice che non ha trovato movimenti, usa un export in formato .xlsx (non .xls) e, se ancora non va, manda il file a chi gestisce l'app.
 
 **Su un secondo dispositivo** (per esempio il computer dopo il telefono): apri l'app, inserisci lo stesso indirizzo dello script e la stessa chiave, tocca **Collega**. I dati compaiono da soli. Non scegliere "Inizia da zero" su un Drive che ha già i dati: l'app non lo propone, perché trova già `dati.json`.
 

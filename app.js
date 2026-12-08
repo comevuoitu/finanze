@@ -5,7 +5,7 @@
    any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.5";
+const VERSION = "2.5.1";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
 const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi" };
@@ -1245,34 +1245,42 @@ ROUTES.conto = id => {
     <div class="group">${list.length ? dayGroups(list, 300, L) : `<div class="empty">Nessun movimento con questo conto.</div>`}</div>` };
 };
 
+// Money Manager import: a panel shows each step (loading the Excel reader, reading the file, the result), because
+// on a phone a file with thousands of rows takes a few seconds and a short message alone looks like nothing happened.
+const fase = (t, sub) => `<h2>Importa da Money Manager</h2><div class="prog" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><div><b>${esc(t)}</b>${sub ? `<div class="small">${esc(sub)}</div>` : ""}</div></div>`;
+const aspetta = ms => new Promise(r => setTimeout(r, ms));
 async function importMM(file) {
-  if (!window.ExcelJS) return toast("Un momento: sto ancora caricando il lettore Excel");
-  toast("Leggo il file…");
+  openSheet(fase("Preparo il lettore Excel…", file.name));
+  for (let k = 0; !window.ExcelJS && k < 60; k++) await aspetta(250);
+  const errore = msg => openSheet(`<h2>Importa da Money Manager</h2><div class="callout" style="margin-top:10px"><b>Non sono riuscito a leggere il file</b><span>${esc(msg)}</span></div>
+    <div class="actions" style="margin-top:12px"><button class="btn primary" data-close>Ok</button></div>`);
+  if (!window.ExcelJS) return errore("Il lettore Excel non si è caricato. Controlla la connessione e riprova.");
+  if (/\.xls$/i.test(file.name)) return errore("Il file è nel vecchio formato .xls. In Money Manager scegli l'esportazione in Excel .xlsx, oppure apri il file e salvalo come .xlsx.");
   try {
-    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
-    const ws = wb.worksheets[0], head = {}; ws.getRow(1).eachCell((c, i) => { const k = String(c.value || "").trim(); if (!(k in head)) head[k] = i; });
-    const need = ["Giorno", "Categoria", "Guadagni/Spese"]; if (need.some(k => !head[k])) throw new Error("Non sembra l'export di Money Manager: mancano le colonne " + need.filter(k => !head[k]).join(", "));
-    const items = []; let skipped = 0;
-    ws.eachRow((row, i) => {
-      if (i === 1) return; const g = k => head[k] ? row.getCell(head[k]).value : null;
-      const d = g("Giorno"), tipo = String(g("Guadagni/Spese") || "");
-      if (!(d instanceof Date) || !/^(Spesa|Guadagno)$/.test(tipo)) { skipped++; return; }
-      const e = Number(g("EUR")), cur = String(g("Valuta") || "EUR"), v = Number(String(g("Importo") || "").replace(",", "."));
-      const m = { id: uid("m"), d: d.toISOString().slice(0, 16), t: tipo === "Guadagno" ? "e" : "u", c: String(g("Categoria") || "Altro").trim(), e: r2(isNaN(e) ? v : e) };
-      const s = String(g("Sotto-categoria") || "").trim(), n = String(g("Nota") || "").trim(), a = String(g("Conto") || "").trim();
-      if (s) m.s = s; if (n) m.n = n; if (a) m.a = a; if (cur && cur !== "EUR" && !isNaN(v)) { m.cur = cur; m.v = r2(v); }
-      items.push(m);
-    });
+    openSheet(fase("Leggo il file…", `${file.name}, ${(file.size / 1024).toFixed(0)} KB. Con migliaia di righe può volerci qualche secondo.`)); await aspetta(30);
+    const wb = new ExcelJS.Workbook();
+    try { await wb.xlsx.load(await file.arrayBuffer()); } catch (e) { return errore("Non è un file Excel .xlsx leggibile. Esporta di nuovo da Money Manager in formato Excel e riprova."); }
+    const ws = wb.worksheets[0]; if (!ws) return errore("Il file è vuoto.");
+    openSheet(fase(`Leggo ${ws.rowCount} righe…`)); await aspetta(30);
+    const righe = []; ws.eachRow({ includeEmpty: false }, (row, i) => { const v = row.values; v.shift(); righe[i - 1] = v.map(c => c && typeof c === "object" && !(c instanceof Date) ? (c.result != null ? c.result : c.text != null ? c.text : c.richText ? c.richText.map(r => r.text).join("") : null) : c); });
+    const L = Conti.leggiMoneyManager(righe.filter(Boolean));
+    const items = L.items.map(m => Object.assign({ id: uid("m") }, m));
     // only what is not already here: same minute, type, category and euro amount
     const key = m => m.d.slice(0, 16) + "|" + m.t + "|" + m.c + "|" + m.e.toFixed(2), have = {};
     MV().forEach(m => { const k = key(m); have[k] = (have[k] || 0) + 1; });
     const nuovi = items.filter(m => { const k = key(m); if (have[k]) { have[k]--; return false; } return true; });
-    const span = nuovi.length ? `dal ${dmy(nuovi.map(m => m.d).sort()[0])} al ${dmy(nuovi.map(m => m.d).sort().pop())}` : "";
+    const ord = nuovi.map(m => m.d).sort(), span = nuovi.length ? `dal ${dmy(ord[0])} al ${dmy(ord[ord.length - 1])}` : "";
+    const sl = L.salta, perche = [sl.trasferimenti && `${sl.trasferimenti} trasferimenti tra conti (non sono spese né entrate)`, sl.data && `${sl.data} righe con una data che non riesco a leggere`, sl.tipo && `${sl.tipo} righe che non sono né spese né entrate${L.esempi.length ? " (per esempio «" + L.esempi.map(esc).join("», «") + "»)" : ""}`, sl.importo && `${sl.importo} righe senza importo in euro`].filter(Boolean);
     openSheet(`<h2>Importa da Money Manager</h2><div class="stats" style="margin-top:12px"><div class="stat"><span>Movimenti nel file</span><b class="num">${items.length}</b></div><div class="stat"><span>Nuovi da aggiungere</span><b class="num">${nuovi.length}</b></div></div>
-      <div class="note" style="margin-top:10px">${nuovi.length ? `I nuovi vanno ${span}. Quelli già presenti (stesso minuto, categoria e importo) li salto.` : "Sono già tutti nell'app."}${skipped ? ` Ho ignorato ${skipped} righe che non sono spese o entrate (per esempio trasferimenti).` : ""}</div>
-      <div class="actions" style="margin-top:14px"><button class="btn" data-close>Annulla</button>${nuovi.length ? `<button class="btn primary" id="mm-go">Aggiungi ${nuovi.length} movimenti</button>` : ""}</div>`);
-    if ($("#mm-go")) $("#mm-go").onclick = () => { closeSheet(); commit({ op: "import", items: nuovi }, nuovi.length + " movimenti aggiunti"); };
-  } catch (e) { toast(e.message); }
+      <div class="note" style="margin-top:10px">${nuovi.length ? `I nuovi vanno ${span}. Quelli già presenti (stesso minuto, categoria e importo) li salto.` : items.length ? "Sono già tutti nell'app." : "Nel file non ho trovato movimenti da importare."}${perche.length ? ` Ho saltato: ${perche.join("; ")}.` : ""}</div>
+      ${!items.length ? `<div class="note">Se nel file ci sono movimenti, usa "Segnala un problema" o manda il file a chi gestisce l'app: così si può correggere la lettura.</div>` : ""}
+      <div class="actions" style="margin-top:14px"><button class="btn" data-close>${nuovi.length ? "Annulla" : "Ok"}</button>${nuovi.length ? `<button class="btn primary" id="mm-go">Aggiungi ${nuovi.length} movimenti</button>` : ""}</div>`);
+    if ($("#mm-go")) $("#mm-go").onclick = async () => {
+      openSheet(fase(`Aggiungo ${nuovi.length} movimenti…`, "Poi li salvo sul tuo Google Drive.")); await aspetta(30);
+      commit({ op: "import", items: nuovi }, nuovi.length + " movimenti aggiunti");
+      closeSheet(); location.hash = "#home";
+    };
+  } catch (e) { errore(e.message); }
 }
 
 // ---------------------------------------------------------------- tables for the Google Sheet and the Excel file (same content)
