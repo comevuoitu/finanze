@@ -5,7 +5,7 @@
    any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.5.2";
+const VERSION = "2.6";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
 const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi", linkInviti: "finanze.linkinv" };
@@ -49,6 +49,38 @@ const ymOf = iso => iso.slice(0, 7);
 const ymAdd = (ym, n) => { let y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + pad(m + 1); };
 const ymLabel = ym => MESI_L[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4);
 const ymShort = ym => MESI[+ym.slice(5, 7) - 1] + " " + ym.slice(2, 4);
+// a date n months later, keeping the day when the month has it (31 January + 1 month = 28 or 29 February)
+const addMesi = (iso, n) => { const [y, m, d] = iso.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + n, 1)), ult = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); return t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0") + "-" + String(Math.min(d, ult)).padStart(2, "0"); };
+const giorniTra = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+// Interest credited during the life of a deposit (2.6): every year or every three months, net of withholding tax and
+// stamp duty, plus the last piece at maturity when it does not fall on a credit date. Only dates up to today.
+function accreditiDeposito(d, c = CF(), oggi = todayISO()) {
+  const passo = d.accredito === "anno" ? 12 : d.accredito === "trimestre" ? 3 : 0;
+  if (!passo || !d.inizio || !d.scadenza || !(d.importo > 0)) return [];
+  const annuo = d.importo * d.tasso * (1 - (c.ritenuta || 0)) - d.importo * (c.bollo || 0), out = [];
+  let prima = d.inizio;
+  for (let k = 1; k < 400; k++) {
+    let data = addMesi(d.inizio, passo * k), f = passo / 12;
+    if (data >= d.scadenza) { data = d.scadenza; f = giorniTra(prima, data) / 365; }
+    if (data > oggi) break;
+    if (f > 0) out.push({ data, e: r2(annuo * f) });
+    if (data === d.scadenza) break;
+    prima = data;
+  }
+  return out;
+}
+const accreditati = d => sum(accreditiDeposito(d), x => x.e);
+// The credits become incomes in Movimenti, once each (also on the account of the deposit, when it has one).
+function accreditaInteressi() {
+  if (!S.data) return;
+  D().depositi.forEach(d => {
+    if (!d.intMov) return;
+    const fatti = d.accreditati || [], nuovi = accreditiDeposito(d).filter(x => !fatti.includes(x.data) && x.e > 0);
+    if (!nuovi.length) return;
+    nuovi.forEach(x => { const m = { id: "int" + d.id.replace(/[^A-Za-z0-9]/g, "") + x.data.replace(/-/g, ""), d: x.data + "T09:00", t: "e", c: "Interessi", n: "Interessi " + d.nome, e: x.e }; if (d.conto) m.a = d.conto; commit({ op: "mov", item: m }); });
+    commit({ op: "dep", item: Object.assign({}, d, { accreditati: fatti.concat(nuovi.map(x => x.data)) }) }, nuovi.length === 1 ? `Interessi accreditati: ${eur(nuovi[0].e)} da ${d.nome}` : `${nuovi.length} accrediti di interessi aggiunti ai Movimenti`);
+  });
+}
 const monthsBetween = (a, b) => { const A = toDate(a), B = toDate(b); return (B.getFullYear() - A.getFullYear()) * 12 + B.getMonth() - A.getMonth() - (B.getDate() < A.getDate() ? 1 : 0); };
 const uid = p => (p || "x") + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 function parseNum(raw) {
@@ -258,6 +290,8 @@ function apply(data, op) {
   if (o === "acq") upsert(data.acquisti, op.item);
   if (o === "delacq") data.acquisti = data.acquisti.filter(x => x.id !== op.id);
   if (o === "dep") upsert(data.depositi, op.item);
+  if (o === "invito") { data.inviti = (data.inviti || []).filter(x => !(x.gid === op.item.gid && x.codice === op.item.codice)).concat([op.item]); }
+  if (o === "delinvito") data.inviti = (data.inviti || []).filter(x => !(x.gid === op.gid && x.codice === op.codice));
   if (o === "deldep") data.depositi = data.depositi.filter(x => x.id !== op.id);
   if (o === "fondo") data.fondo = Object.assign({}, data.fondo, op.patch);
   if (o === "config") data.config = Object.assign({}, data.config, op.patch);
@@ -445,7 +479,7 @@ ROUTES.patrimonio = () => {
     <div class="group">${parts.map(p => `<a class="row" ${p[3] === "#patrimonio" ? 'href="#patrimonio" data-act="scrolltit"' : `href="${p[3]}"`}><span class="dot" style="background:${p[2]}"></span><div><div class="t1">${esc(p[0])}</div><div class="t2">${pct(R.patrimonio ? p[1] / R.patrimonio : 0, 1)} del patrimonio</div></div><div class="r"><div class="v num">${eur(p[1])}</div>${
       p[3] === "#patrimonio" ? `<div>${chip(R.titGain, spct(R.titGainPct))}</div>` : p[3] === "#fondo" ? `<div>${chip(R.fondo.risultato, spct(R.fondo.pct))}</div>` : p[3] === "#depositi" ? `<div class="t2">${pct(R.depTasso)} lordo</div>` : `<div class="t2">${c.liquidi.length} conti</div>`}</div></a>`).join("")}</div>
     <div class="sec-h" id="sec-titoli"><h2>${esc(nomi("titoli"))}</h2><span class="small num">${R.tit.length ? chip(R.titGain, sgn(R.titGain) + " (" + spct(R.titGainPct) + ")") : ""}</span></div>
-    <div class="actions"><button class="btn primary" data-act="prezzi">${IC.ref} Aggiorna prezzi</button><button class="btn" data-act="newacq">${IC.plus} Nuovo acquisto</button></div>
+    <div class="actions"><button class="btn primary" data-act="prezzi">${IC.ref} Aggiorna prezzi</button><button class="btn" data-act="newacq">${IC.plus} Nuovo acquisto</button><button class="btn" data-act="newtit">${IC.plus} Nuovo titolo</button></div>
     <div class="group">${R.tit.map(titRow).join("") || `<div class="empty">Nessun titolo. Aggiungi gli ETF o le azioni che hai, poi i loro acquisti.<br><br><button class="btn primary" data-act="newtit">${IC.plus} Aggiungi un titolo</button></div>`}
       ${R.tit.length ? `<div class="row" style="cursor:default"><span></span><div><div class="t1">Totale</div><div class="t2 num">carico ${eur(R.titCarico)}</div></div><div class="r"><div class="v num">${eur(R.titValore)}</div><div>${chip(R.titGain, sgn(R.titGain))}</div></div></div>` : ""}</div>
     <div class="note">I guadagni sui titoli sono lordi: sulle plusvalenze realizzate paghi il ${pct(c.tassaPlus || 0.26, 0)} quando vendi. Commissioni non incluse. In tutto, tra titoli e fondo pensione, ${R.baseTot ? `il guadagno è ${sgn(R.gainTot)} (${spct(R.gainTotPct)}) su ${eur0(R.baseTot)} versati` : "non ci sono ancora versamenti"}.</div>
@@ -493,16 +527,17 @@ ROUTES.depositi = () => {
   const R = calc(), c = CF();
   return { title: nomi("depositi"), back: "investimenti", tab: "patrimonio", html: `
     <section class="hero"><div class="lab"><span>Totale depositi</span></div><div class="big num">${bigNum(R.depTot)}</div>
-      <div class="delta num"><span class="chip up">+${eur(R.depNetto)} l'anno</span><span class="when">interesse netto stimato</span></div></section>
+      <div class="delta num"><span class="chip up">+${eur(R.depNetto)} l'anno</span><span class="when">interesse netto stimato</span></div>
+      ${R.dep.some(d => d.accredito && d.accredito !== "scadenza") ? `<div class="small">Interessi già accreditati: ${eur(sum(R.dep, d => accreditati(d)))}</div>` : ""}</section>
     <div class="stats"><div class="stat"><span>Tasso medio lordo</span><b class="num">${pct(R.depTasso)}</b></div><div class="stat"><span>Interesse lordo annuo</span><b class="num">${eur(R.depLordo)}</b></div>
       <div class="stat"><span>Ritenuta</span><b class="num">${pct(c.ritenuta, 0)}</b></div><div class="stat"><span>Bollo annuo</span><b class="num">${pct(c.bollo, 1)}</b></div></div>
     <div class="sec-h"><h2>Linee</h2><button data-act="newdep">Aggiungi</button></div>
     <div class="group">${R.dep.sort((a, b) => a.scadenza.localeCompare(b.scadenza)).map(d => {
       const done = d.durata ? Math.min(1, Math.max(0, 1 - d.mesiAlla / d.durata)) : 1;
-      return `<button class="row" data-dep="${esc(d.id)}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">${esc(d.nome)}</div><div class="t2">${pct(d.tasso)} lordo, scade il ${dmy(d.scadenza)}${d.svincolabile ? ", svincolabile" : ""}</div>
+      return `<button class="row" data-dep="${esc(d.id)}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">${esc(d.nome)}</div><div class="t2">${pct(d.tasso)} lordo, scade il ${dmy(d.scadenza)}${d.svincolabile ? ", svincolabile" : ""}${d.accredito === "anno" ? ", interessi ogni anno" : d.accredito === "trimestre" ? ", interessi ogni tre mesi" : ""}</div>
         <div class="bar" style="margin-top:8px"><i style="width:${(done * 100).toFixed(1)}%"></i></div><div class="t2" style="margin-top:4px">${d.scaduto ? "Scaduto" : `mancano ${d.mesiAlla} mesi su ${d.durata}`}</div></div>
-        <div class="r"><div class="v num">${eur(d.importo)}</div><div class="t2 num">+${eur(d.netto)} netti</div></div></button>`; }).join("") || '<div class="empty">Nessun deposito</div>'}</div>
-    <div class="note"><p>Interesse netto stimato = interesse lordo meno ritenuta e bollo, su base annua. È una stima semplice, senza capitalizzazione.</p><p>I depositi non entrano nei guadagni perché gli interessi si incassano a scadenza.</p></div>
+        <div class="r"><div class="v num">${eur(d.importo)}</div><div class="t2 num">+${eur(d.netto)} netti l'anno</div>${d.accredito && d.accredito !== "scadenza" && accreditati(d) ? `<div class="t2 num">${eur(accreditati(d))} già accreditati</div>` : ""}</div></button>`; }).join("") || '<div class="empty">Nessun deposito</div>'}</div>
+    <div class="note"><p>Interesse netto stimato = interesse lordo meno ritenuta e bollo, su base annua. È una stima semplice, senza capitalizzazione.</p><p>Ogni linea può avere gli interessi alla scadenza oppure accreditati ogni anno o ogni tre mesi (lo scegli aprendo la linea): in quel caso l'app li calcola, netti di ritenuta e bollo, e li può registrare come entrate nei Movimenti, anche sul conto della linea. I depositi non entrano nei guadagni dei titoli.</p></div>
     <button class="btn" data-act="depcfg">Ritenuta e bollo</button>` };
 };
 ROUTES.fondo = () => {
@@ -1067,14 +1102,20 @@ function depForm(id) {
     <label>Data inizio<input id="d-ini" type="date" value="${esc(d.inizio)}"></label><label>Scadenza vincolo<input id="d-sca" type="date" value="${esc(d.scadenza || "")}" required></label>
     <label>Importo<input id="d-imp" inputmode="decimal" value="${inNum(d.importo)}" required></label><label>Tasso annuo lordo %<input id="d-tas" inputmode="decimal" value="${d.tasso != null ? inNum(r2(d.tasso * 10000) / 100) : ""}" required></label>
     <label class="check full"><input type="checkbox" id="d-svi" ${d.svincolabile ? "checked" : ""}> Svincolabile prima della scadenza</label>
+    <label class="full">Accredito degli interessi<select id="d-acc">${opt([["scadenza", "Alla scadenza"], ["anno", "Ogni anno"], ["trimestre", "Ogni tre mesi"]], d.accredito || "scadenza")}</select></label>
+    <label class="check full" id="d-imw" ${(d.accredito || "scadenza") === "scadenza" ? "hidden" : ""}><input type="checkbox" id="d-im" ${d.intMov !== false ? "checked" : ""}> Registra ogni accredito come entrata nei Movimenti${d.conto ? "" : " (scegli anche il conto qui sotto, se segue i movimenti)"}</label>
+    ${!d.intMov ? `<label class="check full" id="d-passw" ${(d.accredito || "scadenza") === "scadenza" ? "hidden" : ""}><input type="checkbox" id="d-pass" checked> Anche gli accrediti già passati, dalla data di inizio a oggi</label>` : ""}
     ${sceltaConto("d-conto", d.conto, "Soldi presi dal conto")}
-    ${id && d.conto ? `<button type="button" class="btn full" data-act="depchiudi" data-id="${esc(id)}">Scaduto: rimetti ${eur(d.importo)} su ${esc(d.conto)}</button><div class="note full">Toglie la linea e riporta i soldi sul conto. Gli interessi registrali come entrata.</div>` : ""}
+    ${id && d.conto ? `<button type="button" class="btn full" data-act="depchiudi" data-id="${esc(id)}">Scaduto: rimetti ${eur(d.importo)} su ${esc(d.conto)}</button><div class="note full">Toglie la linea e riporta i soldi sul conto. ${d.intMov && d.accredito && d.accredito !== "scadenza" ? "Gli interessi li ha già registrati l'app." : "Gli interessi registrali come entrata."}</div>` : ""}
     ${formActions(!!id)}</form>`);
+  $("#d-acc").onchange = () => { const no = val("d-acc") === "scadenza"; $("#d-imw").hidden = no; if ($("#d-passw")) $("#d-passw").hidden = no; };
   onForm("df", () => {
     const imp = num("d-imp"), tas = num("d-tas"); if (!imp || tas == null || !val("d-sca")) { toast("Scrivi importo, tasso e scadenza"); return false; }
     const item = Object.assign({}, d, { id: id || uid("d"), nome: val("d-nome"), inizio: val("d-ini"), scadenza: val("d-sca"), importo: imp, tasso: tas / 100, svincolabile: $("#d-svi").checked });
     const ct = $("#d-conto") ? val("d-conto") : ""; if (ct) item.conto = ct; else delete item.conto;
-    commit({ op: "dep", item }, "Deposito salvato");
+    item.accredito = val("d-acc"); item.intMov = item.accredito !== "scadenza" && $("#d-im").checked;
+    if (item.intMov && !d.intMov && $("#d-pass") && !$("#d-pass").checked) item.accreditati = [...new Set((d.accreditati || []).concat(accreditiDeposito(item).map(x => x.data)))];
+    commit({ op: "dep", item }, "Deposito salvato"); setTimeout(accreditaInteressi, 0);
   }, () => commit({ op: "deldep", id }, "Deposito eliminato"));
 }
 function depCfgForm() {
@@ -1371,7 +1412,31 @@ async function showVersions() {
 // which checks it; the script's copy then replaces the local one.
 const GS = { gruppi: load(LS.gruppi) || {}, coda: load(LS.coda) || [], inviti: load(LS.inviti) || [], stato: null, vista: "spese", q: "", caricato: 0, attesa: false };
 const OWED = "var(--owed)", OWE = "var(--owe)";
-const persistG = () => { save(LS.gruppi, GS.gruppi); save(LS.coda, GS.coda); save(LS.inviti, GS.inviti.map(x => Object.assign({}, x))); };
+const persistG = () => { syncInviti(); save(LS.gruppi, GS.gruppi); save(LS.coda, GS.coda); save(LS.inviti, GS.inviti.map(x => Object.assign({}, x))); };
+// Groups shared with me follow me on every device: the invite (link code, who I am, archive, trash) is also kept in
+// my own data on my Drive, like everything else of mine. Only for people who use the app with their own data.
+const invChiave = i => i.gid + "." + i.codice;
+const invDati = i => ({ k: i.k, url: i.url, gid: i.gid, codice: i.codice, io: i.io || "", arch: i.arch == null ? null : !!i.arch, cestino: i.cestino || "", aggiunto: i.aggiunto || "" });
+function syncInviti() {
+  if (!S.data || S.guest) return;
+  const lista = D().inviti || [], mappa = new Map(lista.map(x => [invChiave(x), x]));
+  lista.forEach(x => { if (!GS.inviti.some(i => invChiave(i) === invChiave(x))) GS.inviti.push(Object.assign({}, x, { sync: true })); });
+  GS.inviti = GS.inviti.filter(i => !i.sync || mappa.has(invChiave(i)));
+  GS.inviti.forEach(i => {
+    const x = mappa.get(invChiave(i)), d = invDati(i);
+    if (!x) { commit({ op: "invito", item: d }); i.sync = true; return; }
+    if (!i.sync) i.sync = true;
+    if (x.io !== d.io && d.io) { commit({ op: "invito", item: Object.assign({}, x, { io: d.io }) }); return; }
+    if (!d.io && x.io) i.io = x.io;
+    if ((x.arch ?? null) !== d.arch || (x.cestino || "") !== d.cestino) commit({ op: "invito", item: Object.assign({}, x, { arch: d.arch, cestino: d.cestino }) });
+  });
+}
+function togliInvitoPerSempre(k) {
+  const inv = GS.inviti.find(i => i.k === k); if (!inv) return;
+  GS.inviti = GS.inviti.filter(i => i !== inv); GS.coda = GS.coda.filter(x => x.src !== k);
+  if (S.data && !S.guest && (D().inviti || []).some(x => invChiave(x) === invChiave(inv))) commit({ op: "delinvito", gid: inv.gid, codice: inv.codice });
+  persistG();
+}
 const fc = (c, cur) => HIDE() ? MASK + " " + (cur === "EUR" ? "€" : cur) : Conti.fmtCents(c, cur);
 const ioPid = () => (S.data && (D().persone || []).find(p => p.io) || { pid: "io" }).pid;
 const persona = pid => S.data ? (D().persone || []).find(p => p.pid === pid) : null;
@@ -1470,7 +1535,8 @@ async function caricaGruppi(forza) {
   if (!forza && Date.now() - GS.caricato < 30000) return;
   GS.caricato = Date.now();
   const vecchi = GS.inviti.filter(i => i.cestino && !giorniRestano(i.cestino)).map(i => i.k);
-  if (vecchi.length) { GS.inviti = GS.inviti.filter(i => !vecchi.includes(i.k)); GS.coda = GS.coda.filter(x => !vecchi.includes(x.src)); }
+  if (vecchi.length) vecchi.forEach(togliInvitoPerSempre);
+  syncInviti();
   if (S.data && S.cfg.url) {
     try { const j = await api("g_lista"); const m = {}; j.gruppi.forEach(g => { m[g.id] = g; }); GS.gruppi = m; GS.stato = "ok"; GS.coda.filter(x => x.src === "m").forEach(x => { if (GS.gruppi[x.gid]) applicaOpG(GS.gruppi[x.gid], x.op); }); }
     catch (e) { GS.stato = /sconosciuta/i.test(e.message) ? "vecchio" : "rete"; }
@@ -1711,7 +1777,7 @@ async function cestina(key, dentro) {
 async function svuota(key, b) {
   if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tocca ancora: non si potrà recuperare"; return; }
   const G = gruppoDa(key); if (!G) return;
-  if (!G.mio) { GS.inviti = GS.inviti.filter(i => i.k !== G.inv.k); GS.coda = GS.coda.filter(x => x.src !== G.inv.k); persistG(); render(); return toast("Gruppo tolto per sempre da questa app"); }
+  if (!G.mio) { togliInvitoPerSempre(G.inv.k); render(); return toast("Gruppo tolto per sempre da questa app"); }
   try { await api("g_svuota", { gid: G.g.id }); delete GS.gruppi[G.g.id]; persistG(); render(); toast("Gruppo eliminato (su Drive resta una copia nei backup)"); }
   catch (e) { toast(e.net ? "Serve la connessione" : e.message); }
 }
@@ -2237,7 +2303,7 @@ document.addEventListener("click", async e => {
     archiviapari: () => { const L = gruppiTutti().filter(G => !G.arch && inPari(G)); L.forEach(G => archivia(G, true)); toast(`${L.length} gruppi in archivio`); },
     contoliq: () => contoLiqForm(act.dataset.id), movconto: () => { closeSheet(); location.hash = "#conto/" + act.dataset.id; }, depchiudi: () => chiudiDeposito(act.dataset.id),
     cestina: () => cestinaForm(act.dataset.key), cestinaok: () => cestina(act.dataset.key, true), recupera: () => cestina(act.dataset.key, false), svuota: () => svuota(act.dataset.key, act),
-    togliinvito: () => { const k = act.dataset.k; GS.inviti = GS.inviti.filter(i => i.k !== k); GS.coda = GS.coda.filter(x => x.src !== k); persistG(); render(); toast("Gruppo tolto da questo dispositivo"); },
+    togliinvito: () => { const k = act.dataset.k; togliInvitoPerSempre(k); render(); toast("Gruppo tolto da questo dispositivo"); },
     setupora: () => { S.guest = false; showSetup(); },
     scrolltit: () => { e.preventDefault(); const x = $("#sec-titoli"); if (x) x.scrollIntoView({ behavior: "smooth", block: "start" }); },
     serale: toggleSerale, guida: showGuide, zero: startZero, pacform: pacForm, entrate: entrateForm,
@@ -2414,6 +2480,7 @@ async function refresh() {
     if (j.sheetStale) updateSheet(false); // prices were updated by the daily job on Google: rebuild the sheet
     S.serale = j.serale; // undefined with a 1.0 script
     autoPrezzi();
+    accreditaInteressi();
     caricaGruppi(true);
     if (S.invitoDopo) { const x = S.invitoDopo; S.invitoDopo = null; aggiungiInvito(x); }
   } catch (e) {

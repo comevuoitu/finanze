@@ -2,6 +2,12 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+2.6 (08/12/2026)
+- Patrimonio: pulsante "Nuovo titolo" accanto a "Nuovo acquisto", per aggiungere tutti i titoli che vuoi.
+- Depositi: gli interessi possono essere accreditati alla scadenza, ogni anno o ogni tre mesi. L'app calcola ogni accredito netto di ritenuta e bollo, lo mostra nella linea e, se vuoi, lo registra da sola come entrata "Interessi" nei Movimenti, anche sul conto della linea; per le linee già avviate scegli se registrare anche gli accrediti passati.
+- Spese comuni: i gruppi a cui sei invitato ora si salvano nei tuoi dati, quindi compaiono su tutti i tuoi dispositivi (prima solo su quello dove avevi aperto il link), insieme a chi sei nel gruppo. Gli inviti già aperti si salvano da soli la prima volta che apri l'app aggiornata su ogni dispositivo.
+Script Google: non cambia (resta la 2.2).
+
 2.5.2 (08/12/2026)
 - Inviti: ogni link creato resta visibile su questo dispositivo, con "Vedi e condividi" accanto a "Revoca". Per i link creati prima o su un altro dispositivo c'è "Rifai il link": nuovo link per la stessa persona e con lo stesso permesso, il vecchio smette di funzionare. Su Drive i codici restano solo come impronta.
 Script Google: non cambia (resta la 2.2).

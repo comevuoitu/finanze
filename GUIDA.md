@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.5.2. Vale per l'app 2.5.2 e per lo script Google 2.2.
+Versione della guida: 2.6. Vale per l'app 2.6 e per lo script Google 2.2.
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -169,8 +169,11 @@ Per averla come un'app vera anche sul computer, installala (vedi il passo 4, Mac
 - **Un movimento:** tocca **+**, scegli **Uscita**, **Entrata** o **Giroconto**, scrivi l'importo, scegli categoria, sottocategoria e conto (per il giroconto: da quale conto a quale), poi **Salva**. Valuta diversa dall'euro: scegli la valuta accanto all'importo; l'app mostra il controvalore in euro e puoi correggere il cambio.
 - **Nuove categorie, sottocategorie e conti:** direttamente nel modulo del movimento con **+ Nuova**, oppure in **Impostazioni**, **Categorie e sottocategorie** e **Conti**. Rinominando una categoria o un conto si aggiornano anche tutti i movimenti. Una categoria con movimenti si toglie spostando i suoi movimenti in un'altra.
 - **Valute:** in **Impostazioni**, **Valute e cambi**: quanti euro vale 1 unità di ogni valuta.
-- **Titoli:** in **Patrimonio**, **Aggiungi un titolo** (oppure **Impostazioni**, **Aggiungi un titolo**). Scrivi nome, ISIN, classe (Azioni, Obbligazioni e così via), valuta del prezzo e, se vuoi i prezzi automatici, il codice Google Finance (vedi sotto). Poi **Nuovo acquisto** per ogni acquisto: data, quote, prezzo medio. Quote, carico e guadagno li calcola l'app. Per una vendita scrivi le quote con il meno davanti.
-- **Depositi vincolati:** in **Patrimonio**, la riga dei depositi, poi **Aggiungi**: importo, tasso lordo, inizio e scadenza.
+- **Titoli:** in **Patrimonio**, sotto i titoli, **Nuovo titolo** (oppure **Impostazioni**, **Aggiungi un titolo**). Poi **Nuovo acquisto** per ogni titolo: nel modulo scegli il titolo dall'elenco. Scrivi nome, ISIN, classe (Azioni, Obbligazioni e così via), valuta del prezzo e, se vuoi i prezzi automatici, il codice Google Finance (vedi sotto). Poi **Nuovo acquisto** per ogni acquisto: data, quote, prezzo medio. Quote, carico e guadagno li calcola l'app. Per una vendita scrivi le quote con il meno davanti.
+- **Depositi vincolati:** in **Patrimonio**, la riga dei depositi, poi **Aggiungi**: importo, tasso lordo, inizio e scadenza. In **Accredito degli interessi** scegli quando la banca paga gli interessi: **Alla scadenza**, **Ogni anno** oppure **Ogni tre mesi**.
+  - Con "Ogni anno" o "Ogni tre mesi" l'app calcola ogni accredito, netto di ritenuta e bollo, e lo mostra nella linea ("già accreditati"). Se lasci la spunta **Registra ogni accredito come entrata nei Movimenti**, a ogni data di accredito aggiunge da sola un'entrata "Interessi", sul conto della linea se l'hai scelto; l'ultimo pezzo arriva alla scadenza.
+  - Per una linea iniziata da tempo puoi decidere se registrare anche gli accrediti già passati (spunta **Anche gli accrediti già passati**) oppure solo i prossimi, per esempio se li avevi già segnati a mano.
+  - Esempio: 10.000 € al 3% lordo con accredito annuale: 300 € lordi, meno il 26% di ritenuta (78 €) e lo 0,2% di bollo (20 €), fanno 202 € netti l'anno.
 - **Fondo pensione:** in **Patrimonio**, la riga del fondo: **Aggiorna posizione** (posizione e versato dall'area riservata), **Modifica anni** (dagli estratti annuali: versato, risultato, valore quota), **Rendimenti e costi** (TER e confronto con il benchmark).
 - **Liquidità:** in **Patrimonio**, la riga Liquidità, **Aggiorna saldi**: i saldi dei conti e i soldi da investire. Un conto può anche aggiornarsi da solo con i movimenti: vedi "Conti e saldi".
 - **Ribilanciamento:** in **Patrimonio**, **Ribilanciamento**: imposta gli obiettivi per classe (devono fare 100%) e la liquidità da investire; l'app dice quanto comprare di ogni titolo. Un titolo segnato "resta com'è" non viene toccato.
@@ -335,7 +338,7 @@ Il codice di quel link smette di funzionare subito. Chi lo aveva vede "invito re
 
 **Su iPhone**, se hai installato Finanze sulla schermata Home, il link si apre in Safari e non nell'app installata. Allora: copia il link, apri Finanze dalla Home, vai in **Comuni** e tocca **Ho un link di invito**, poi incollalo. La stessa cosa funziona su ogni telefono, ed è utile anche se il link non si apre.
 
-Se usi già Finanze con il tuo Google Drive, i gruppi a cui sei invitato compaiono in **Comuni**, sotto "Condivisi con te", accanto ai tuoi.
+Se usi già Finanze con il tuo Google Drive, i gruppi a cui sei invitato compaiono in **Comuni**, sotto "Condivisi con te", accanto ai tuoi. **Basta aprire il link su un dispositivo:** l'invito si salva nei tuoi dati sul tuo Drive e compare da solo anche sugli altri dispositivi collegati (telefono e computer), insieme a chi sei nel gruppo. Se togli per sempre un gruppo da un dispositivo, sparisce anche dagli altri. Chi usa Finanze solo per i gruppi, senza il proprio Google Drive, deve invece aprire il link su ogni dispositivo.
 
 ## Condividere con la famiglia
 
@@ -425,7 +428,7 @@ Fatti utili per aiutare qualcuno a configurare o a risolvere un problema. Non se
 - Struttura di `dati.json`:
   - `movimenti`: ognuno con `id`, `d` (data e ora `AAAA-MM-GGTHH:MM`), `t` (`u` uscita, `e` entrata, `g` giroconto), `c` categoria (`Giroconto` per i giroconti), `s` sottocategoria, `n` nota, `a` conto (per il giroconto: il conto da cui escono i soldi), `a2` (solo giroconto: il conto in cui entrano), `e` importo in euro; facoltativo `x` (solo uscite: l'importo uscito davvero dal conto, quando è diverso dalla spesa, per esempio nelle spese di gruppo); per le valute estere anche `cur` (valuta) e `v` (importo in valuta). I giroconti non entrano in entrate, uscite e statistiche.
   - `categorie`: `u` (uscite) ed `e` (entrate), ognuna con `nome`, `colore`, `sub` (sottocategorie). `conti`: elenco dei conti.
-  - `titoli` (`nome`, `breve`, `isin`, `classe`, `prezzo`, `prezzoAl`, `valuta`, `ticker`, `mantieni`), `acquisti` (`titolo`, `data`, `quote`, `prezzo`, `nota`, facoltativo `conto`), `depositi` (`nome`, `inizio`, `importo`, `tasso`, `scadenza`, `svincolabile`, facoltativo `conto`), `fondo` (`posizione`, `posizioneAl`, `versato`, `ter`, `anni`, `rendimenti`), `storico` (un punto al giorno del valore di depositi, titoli, carico, fondo, versato e liquidità).
+  - `titoli` (`nome`, `breve`, `isin`, `classe`, `prezzo`, `prezzoAl`, `valuta`, `ticker`, `mantieni`), `acquisti` (`titolo`, `data`, `quote`, `prezzo`, `nota`, facoltativo `conto`), `depositi` (`nome`, `inizio`, `importo`, `tasso`, `scadenza`, `svincolabile`, facoltativi `conto`, `accredito` (`scadenza`, `anno` o `trimestre`), `intMov` (registra gli accrediti nei Movimenti) e `accreditati` (le date già registrate)), `inviti` (i gruppi a cui sei invitato: `k`, `url`, `gid`, `codice`, `io`, `arch`, `cestino`, `aggiunto`; servono a ritrovarli su tutti i tuoi dispositivi), `fondo` (`posizione`, `posizioneAl`, `versato`, `ter`, `anni`, `rendimenti`), `storico` (un punto al giorno del valore di depositi, titoli, carico, fondo, versato e liquidità).
   - `config`: nomi delle sezioni, ritenuta, bollo, tassa sulle plusvalenze, liquidità (`liquidi`: `id`, `nome`, `valore`; per i conti che seguono i movimenti anche `base`, il momento del saldo scritto, `metodi`, i modi di pagamento collegati, e `inclusi`, gli id già compresi nel saldo scritto. Saldo = `valore` + entrate − uscite (o `x`) ± giroconti − acquisti − depositi con data da `base` in poi, esclusi gli `inclusi`), liquidità da investire, obiettivi per classe, soglia, spese mensili e mesi del fondo di emergenza, valute e cambi, data dei prezzi.
 - Regole da rispettare quando si aiuta qualcuno:
   1. Non chiedere mai la chiave a voce alta in un canale pubblico e non scriverla in file che vanno sul sito.
