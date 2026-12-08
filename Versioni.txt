@@ -2,6 +2,10 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+2.5.2 (08/12/2026)
+- Inviti: ogni link creato resta visibile su questo dispositivo, con "Vedi e condividi" accanto a "Revoca". Per i link creati prima o su un altro dispositivo c'è "Rifai il link": nuovo link per la stessa persona e con lo stesso permesso, il vecchio smette di funzionare. Su Drive i codici restano solo come impronta.
+Script Google: non cambia (resta la 2.2).
+
 2.5.1 (08/12/2026)
 - Import da Money Manager più robusto: legge l'export in italiano e in inglese, con le date in qualunque forma (data, numero di Excel o testo) e con la riga dei titoli anche non in cima.
 - Mentre importa, un pannello mostra cosa sta facendo; alla fine dice quanti movimenti ha trovato e, per quelli saltati, il motivo. Un file .xls vecchio o non leggibile dà un messaggio chiaro.

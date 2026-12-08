@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.5.1. Vale per l'app 2.5.1 e per lo script Google 2.2.
+Versione della guida: 2.5.2. Vale per l'app 2.5.2 e per lo script Google 2.2.
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -314,7 +314,9 @@ Puoi far vedere un gruppo a un'altra persona senza darle la tua chiave e senza m
 2. Scrivi per chi è (es. `Anna`) e scegli il permesso: **Solo guardare** oppure **Può aggiungere e modificare** le spese di quel gruppo.
 3. Tocca **Crea il link**, poi **Copia il link** o **Condividi**, e mandalo alla persona.
 
-Il link **si vede solo in quel momento**: lo script salva solo un'impronta del codice, non il codice. Se lo perdi, crea un altro link e revoca quello vecchio. Puoi creare più link per lo stesso gruppo, ognuno con il suo permesso.
+Puoi creare più link per lo stesso gruppo, ognuno con il suo permesso.
+
+**Rivedere un link più tardi.** In **Invita** ogni invito ha **Vedi e condividi**: riapre il link per copiarlo o mandarlo. Per sicurezza su Drive lo script tiene solo un'impronta del codice, non il codice; il link lo conserva solo il dispositivo su cui l'hai creato, come la tua chiave. Su un altro dispositivo, o per i link creati prima della versione 2.5.2, al suo posto c'è **Rifai il link**: crea un link nuovo per la stessa persona con lo stesso permesso, e quello vecchio smette di funzionare (va bene se non l'avevi ancora mandato; altrimenti manda quello nuovo).
 
 **Cosa vede chi riceve il link:** solo quel gruppo, cioè spese, saldi e chi deve a chi. Niente movimenti, patrimonio, altri gruppi o impostazioni. Con "Solo guardare" non può scrivere; con "Può aggiungere e modificare" può aggiungere, modificare ed eliminare spese e pagamenti, ma non può cambiare nome, persone o inviti del gruppo. Il controllo lo fa lo script, non solo l'app.
 

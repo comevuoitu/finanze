@@ -315,3 +315,4 @@ details.arch summary { cursor: pointer; font-weight: 750; color: var(--muted); p
 .spin { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent, #01796F); animation: giro .8s linear infinite; }
 @keyframes giro { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+.chips button.danger { color: var(--down); }

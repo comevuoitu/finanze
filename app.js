@@ -5,10 +5,10 @@
    any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.5.1";
+const VERSION = "2.5.2";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
-const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi" };
+const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi", linkInviti: "finanze.linkinv" };
 (function migraChiavi() { // versions before 2.0 used "fin.": move only those six keys, once
   try { ["cfg", "cache", "pref", "gruppi", "gcoda", "inviti"].forEach(k => { const o = "fin." + k, n = "finanze." + k, v = localStorage.getItem(o); if (v != null) { if (localStorage.getItem(n) == null) localStorage.setItem(n, v); localStorage.removeItem(o); } }); } catch (e) {}
 })();
@@ -1940,31 +1940,59 @@ function rimpicciolisci(file) { // square 96px JPEG, small enough to live inside
     im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("img")); }; im.src = u;
   });
 }
+// The script keeps only a fingerprint of each invite code, so a link cannot be read back from Drive. The device that
+// creates a link keeps a copy of it (like the main key, it stays on this device) to show and share it again later.
+// Where there is no copy, the invite can be made again: new link, same name and permission, the old one stops working.
+const linkSalvati = () => load(LS.linkInviti) || {};
+function salvaLink(iid, link) { const L = linkSalvati(); if (link) L[iid] = link; else delete L[iid]; save(LS.linkInviti, L); }
+function mostraLink(key, link, nome, nuovo) {
+  const G = gruppoDa(key); if (!G) return;
+  openSheet(`<h2>${nuovo ? "Link pronto" : "Link di " + esc(nome || "invito")}</h2><div class="small">${nuovo ? `Mandalo a ${esc(nome || "chi vuoi")}. ` : ""}Lo ritrovi in <b>Invita</b>, su questo dispositivo.</div>
+    <textarea id="iv-l" readonly style="width:100%;height:110px;margin-top:12px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:13px">${esc(link)}</textarea>
+    <div class="actions" style="margin-top:12px"><button class="btn" data-ishare>Condividi</button><button class="btn primary" data-icopy>Copia il link</button></div>
+    <div class="note" style="margin-top:10px">Chi lo riceve apre il link, oppure apre Finanze e in Comuni tocca "Ho un link di invito" e lo incolla.</div>
+    <div class="actions" style="margin-top:8px"><button class="btn" data-act="inviti" data-key="${esc(key)}">Torna agli inviti</button></div>`);
+  $("#sheet [data-icopy]").onclick = async () => { try { await navigator.clipboard.writeText(link); toast("Link copiato"); } catch (e) { $("#iv-l").select(); toast("Seleziona e copia il testo"); } };
+  $("#sheet [data-ishare]").onclick = async () => { if (navigator.share) { try { await navigator.share({ title: "Spese comuni: " + G.g.nome, text: "Ecco il link per il gruppo " + G.g.nome, url: link }); } catch (e) {} } else { try { await navigator.clipboard.writeText(link); toast("Link copiato: incollalo dove vuoi"); } catch (e) { toast("Su questo dispositivo usa Copia"); } } };
+}
+async function creaInvito(key, perm, nome) {
+  const G = gruppoDa(key), g = G.g;
+  const j = await api("g_invito", { gid: g.id, perm, nome }); GS.gruppi[g.id] = j.gruppo; persistG();
+  const link = location.href.split("#")[0] + "#invito=" + scriptId(S.cfg.url) + "." + g.id + "." + j.codice;
+  if (j.invito && j.invito.id) salvaLink(j.invito.id, link);
+  return link;
+}
 function invitiForm(key) {
   const G = gruppoDa(key); if (!G || !G.mio) return;
-  const g = G.g, inv = g.inviti || [];
+  const g = G.g, inv = g.inviti || [], L = linkSalvati();
   openSheet(`<h2>Invita in "${esc(g.nome)}"</h2><div class="small">Chi apre il link vede solo questo gruppo: spese, saldi e chi deve a chi. Nient'altro della tua app.</div>
-    <div class="group" style="margin-top:12px">${inv.map(i => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">${esc(i.nome || "Invito")}</div><div class="t2">${i.perm === "modifica" ? "può aggiungere e modificare spese" : "solo guardare"}, dal ${dmy((i.creato || "").slice(0, 10))}</div></div><button class="btn danger" data-irev="${esc(i.id)}">Revoca</button></div>`).join("") || '<div class="empty">Nessun invito attivo</div>'}</div>
+    <div class="group" style="margin-top:12px">${inv.map(i => `<div class="row" style="grid-template-columns:minmax(0,1fr)"><div><div class="t1">${esc(i.nome || "Invito")}</div><div class="t2">${i.perm === "modifica" ? "può aggiungere e modificare spese" : "solo guardare"}, dal ${dmy((i.creato || "").slice(0, 10))}${L[i.id] ? "" : ". Il link non è salvato su questo dispositivo"}</div>
+      <div class="chips" style="margin-top:8px">${L[i.id] ? `<button type="button" data-ivedi="${esc(i.id)}">Vedi e condividi</button>` : `<button type="button" data-irifai="${esc(i.id)}">Rifai il link</button>`}<button type="button" class="danger" data-irev="${esc(i.id)}">Revoca</button></div></div></div>`).join("") || '<div class="empty">Nessun invito attivo</div>'}</div>
+    ${inv.some(i => !L[i.id]) ? `<div class="note">"Rifai il link" crea un link nuovo per la stessa persona, con lo stesso permesso; quello vecchio smette di funzionare. Per sicurezza i link si possono rivedere solo sul dispositivo dove li hai creati.</div>` : ""}
     <form class="form" id="ivf"><div class="full fl">Nuovo link</div><label class="full">Per chi è<input id="iv-n" placeholder="es. Anna"></label>
       <div class="full seg"><button type="button" data-iperm="vedi" aria-pressed="true">Solo guardare</button><button type="button" data-iperm="modifica" aria-pressed="false">Può aggiungere e modificare</button></div>
       <div class="actions full"><button type="button" class="btn" data-close>Chiudi</button><button class="btn primary">Crea il link</button></div></form>`);
   let perm = "vedi";
   $$("#ivf [data-iperm]").forEach(b => b.onclick = () => { perm = b.dataset.iperm; $$("#ivf [data-iperm]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+  $$("#sheet [data-ivedi]").forEach(b => b.onclick = () => { const i = inv.find(x => x.id === b.dataset.ivedi); mostraLink(key, linkSalvati()[i.id], i.nome, false); });
   $$("#sheet [data-irev]").forEach(b => b.onclick = async () => {
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tocca ancora"; return; }
-    try { const j = await api("g_revoca", { gid: g.id, iid: b.dataset.irev }); GS.gruppi[g.id] = j.gruppo; persistG(); toast("Invito revocato: il link non funziona più"); invitiForm(key); } catch (e) { toast(e.message); }
+    try { const j = await api("g_revoca", { gid: g.id, iid: b.dataset.irev }); GS.gruppi[g.id] = j.gruppo; persistG(); salvaLink(b.dataset.irev, null); toast("Invito revocato: il link non funziona più"); invitiForm(key); } catch (e) { toast(e.message); }
+  });
+  $$("#sheet [data-irifai]").forEach(b => b.onclick = async () => {
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tocca ancora: il vecchio link smette di funzionare"; return; }
+    const i = inv.find(x => x.id === b.dataset.irifai);
+    try {
+      b.disabled = true; b.textContent = "Creo il link…";
+      const link = await creaInvito(key, i.perm, i.nome);
+      const j = await api("g_revoca", { gid: g.id, iid: i.id }); GS.gruppi[g.id] = j.gruppo; persistG(); salvaLink(i.id, null);
+      mostraLink(key, link, i.nome, true);
+    } catch (e) { toast(e.net ? "Serve la connessione" : e.message); invitiForm(key); }
   });
   $("#ivf").onsubmit = async ev => {
     ev.preventDefault();
-    try { toast("Creo il link…"); const j = await api("g_invito", { gid: g.id, perm, nome: val("iv-n") }); GS.gruppi[g.id] = j.gruppo; persistG();
-      const link = location.href.split("#")[0] + "#invito=" + scriptId(S.cfg.url) + "." + g.id + "." + j.codice;
-      openSheet(`<h2>Link pronto</h2><div class="small">Mandalo a ${esc(val("iv-n") || "chi vuoi")}. <b>Si vede solo adesso</b>: se lo perdi, ne crei un altro e revochi questo.</div>
-        <textarea id="iv-l" readonly style="width:100%;height:110px;margin-top:12px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:13px">${esc(link)}</textarea>
-        <div class="actions" style="margin-top:12px"><button class="btn" data-ishare>Condividi</button><button class="btn primary" data-icopy>Copia il link</button></div>
-        <div class="note" style="margin-top:10px">Chi lo riceve apre il link, oppure apre Finanze e in Comuni tocca "Ho un link di invito" e lo incolla.</div>`);
-      $("#sheet [data-icopy]").onclick = async () => { try { await navigator.clipboard.writeText(link); toast("Link copiato"); } catch (e) { $("#iv-l").select(); toast("Seleziona e copia il testo"); } };
-      $("#sheet [data-ishare]").onclick = async () => { if (navigator.share) { try { await navigator.share({ title: "Spese comuni: " + g.nome, text: "Ecco il link per il gruppo " + g.nome, url: link }); } catch (e) {} } else toast("Su questo dispositivo usa Copia"); };
-    } catch (e) { toast(e.message); }
+    try { toast("Creo il link…"); const nome = val("iv-n"); const link = await creaInvito(key, perm, nome); mostraLink(key, link, nome, true); }
+    catch (e) { toast(e.net ? "Serve la connessione" : e.message); }
   };
 }
 
