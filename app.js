@@ -5,7 +5,7 @@
    any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.6.1";
+const VERSION = "2.7";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
 const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi", linkInviti: "finanze.linkinv" };
@@ -290,6 +290,8 @@ function apply(data, op) {
   if (o === "acq") upsert(data.acquisti, op.item);
   if (o === "delacq") data.acquisti = data.acquisti.filter(x => x.id !== op.id);
   if (o === "dep") upsert(data.depositi, op.item);
+  if (o === "ric") { data.ricorrenti = data.ricorrenti || []; upsert(data.ricorrenti, op.item); }
+  if (o === "delric") data.ricorrenti = (data.ricorrenti || []).filter(x => x.id !== op.id);
   if (o === "invito") { data.inviti = (data.inviti || []).filter(x => !(x.gid === op.item.gid && x.codice === op.item.codice)).concat([op.item]); }
   if (o === "delinvito") data.inviti = (data.inviti || []).filter(x => !(x.gid === op.gid && x.codice === op.codice));
   if (o === "deldep") data.depositi = data.depositi.filter(x => x.id !== op.id);
@@ -881,6 +883,7 @@ ROUTES.impostazioni = () => {
       <button class="row" data-act="sheet"><span></span><div class="t1">Aggiorna il foglio Google adesso</div>${IC.chev}</button></div>`}
     <div class="sec-h"><h2>Movimenti</h2></div>
     <div class="group"><a class="row" href="#categorie"><span></span><div><div class="t1">Categorie e sottocategorie</div><div class="t2">${catList("u").length} di uscita, ${catList("e").length} di entrata</div></div>${IC.chev}</a>
+      <a class="row" href="#ricorrenti"><span></span><div><div class="t1">Movimenti ricorrenti</div><div class="t2">${(D().ricorrenti || []).filter(r => prossimaRic(r)).length ? (D().ricorrenti || []).filter(r => prossimaRic(r)).length + " attivi" : "affitto, abbonamenti, stipendio…"}</div></div>${IC.chev}</a>
       <button class="row" data-act="conti"><span></span><div><div class="t1">Conti</div><div class="t2">${esc(D().conti.join(", "))}</div></div>${IC.chev}</button>
       <button class="row" data-act="valute"><span></span><div><div class="t1">Valute e cambi</div><div class="t2">${esc((c.valute || ["EUR"]).join(", "))}</div></div>${IC.chev}</button>
       <button class="row" data-act="mmimport"><span></span><div><div class="t1">Importa da Money Manager</div><div class="t2">aggiunge solo i movimenti nuovi</div></div>${IC.chev}</button></div>
@@ -949,10 +952,11 @@ function movForm(id, preset) {
   const m = id ? MV().find(x => x.id === id) : null;
   const now = todayISO();
   F = m ? { id: m.id, t: m.t, c: m.t === "g" ? "" : m.c, s: m.s || "", a: m.a || "", a2: m.a2 || "", x: m.x != null ? m.x : null, cur: m.cur || "EUR", v: m.cur ? m.v : m.e, date: m.d.slice(0, 10), time: m.d.slice(11, 16), n: m.n || "", rate: m.cur ? (m.v ? m.e / m.v : fx(m.cur)) : 1 }
-    : Object.assign({ t: "u", c: "", s: "", a: S.pref.conto || D().conti[0] || "", a2: "", x: null, cur: "EUR", v: null, date: now, time: nowHM(), n: "", rate: 1 }, preset || {});
+    : Object.assign({ t: "u", c: "", s: "", a: S.pref.conto || D().conti[0] || "", a2: "", x: null, cur: "EUR", v: null, date: now, time: nowHM(), n: "", rate: 1, rip: "", fino: "" }, preset || {});
+  if (m && m.ric) F.ric = m.ric;
   F.edit = !!m; drawMF();
 }
-function readMF() { if (!$("#mf")) return; if ($("#f-x")) F.x = num("f-x"); F.v = num("f-v"); F.n = val("f-n"); F.date = val("f-date") || F.date; F.time = val("f-time") || F.time; if ($("#f-rate")) F.rate = num("f-rate") || F.rate; }
+function readMF() { if (!$("#mf")) return; if ($("#f-rip")) { F.rip = val("f-rip"); F.fino = val("f-fino"); } if ($("#f-x")) F.x = num("f-x"); F.v = num("f-v"); F.n = val("f-n"); F.date = val("f-date") || F.date; F.time = val("f-time") || F.time; if ($("#f-rate")) F.rate = num("f-rate") || F.rate; }
 function drawMF(focus) {
   const cats = F.t === "g" ? [] : catList(F.t), cat = F.t === "g" ? null : catOf(F.t, F.c), vals = CF().valute || ["EUR"];
   const notes = F.c ? [...new Set(MV().filter(m => m.t === F.t && m.c === F.c && m.n).slice(0, 300).map(m => m.n))].slice(0, 30) : [];
@@ -977,14 +981,81 @@ function drawMF(focus) {
     ${F.t === "u" && F.x != null ? `<div class="form" style="margin-top:8px"><label class="full">Uscito dal conto (quello che hai pagato tu)<input id="f-x" inputmode="decimal" value="${inNum(F.x)}"></label></div>` : ""}`}
     <div class="form"><label>Data<input id="f-date" type="date" value="${esc(F.date)}"></label><label>Ora<input id="f-time" type="time" value="${esc(F.time)}"></label>
       <label class="full">Nota<input id="f-n" value="${esc(F.n)}" list="f-notes" placeholder="Facoltativa"></label><datalist id="f-notes">${notes.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+      ${!F.edit ? `<label${F.rip ? "" : ' class="full"'}>Si ripete<select id="f-rip"><option value="">No</option>${opt(Object.keys(FREQ).map(k => [k, FREQ[k][0]]), F.rip)}</select></label>${F.rip ? `<label>Fino al (facoltativo)<input id="f-fino" type="date" value="${esc(F.fino)}"></label>` : `<input id="f-fino" type="hidden" value="">`}`
+        : F.ric && (D().ricorrenti || []).some(r => r.id === F.ric) ? `<div class="note full">Fa parte di un movimento ricorrente (${esc((FREQ[(D().ricorrenti.find(r => r.id === F.ric) || {}).freq] || [""])[0].toLowerCase())}). Modificando questo cambi solo questo. <button type="button" class="btn" data-act="ric" data-id="${esc(F.ric)}" style="margin-top:6px">Modifica la ricorrenza</button></div>` : ""}
       <div class="actions full">${F.edit ? `<button type="button" class="btn danger" data-fdel>Elimina</button><button type="button" class="btn" data-fdup>Duplica</button>` : `<button type="button" class="btn" data-close>Annulla</button>`}<button class="btn primary">Salva</button></div></div></form>`);
   const f = $("#mf");
+  if ($("#f-rip")) $("#f-rip").onchange = () => { readMF(); drawMF(); };
   f.onsubmit = e => { e.preventDefault(); saveMF(); };
   $("#f-cur").onchange = () => { readMF(); F.cur = val("f-cur"); F.rate = fx(F.cur); drawMF("f-v"); };
   $("#f-v").oninput = $("#f-rate") ? updConv : null; if ($("#f-rate")) $("#f-rate").oninput = updConv;
   const fi = focus && $("#" + focus); if (fi) fi.focus(); else if (!F.edit && F.v == null) setTimeout(() => { const x = $("#f-v"); if (x) x.focus(); }, 280);
 }
 function updConv() { readMF(); const c = $("#f-conv b"); if (c) c.textContent = F.v != null ? eur(F.v * F.rate) : "–"; }
+// ---------------------------------------------------------------- recurring movements (2.7)
+// A rule keeps a copy of the movement and how often it comes back. On each date, from the first one up to today
+// (and up to the end, if there is one), the app adds the movement once: "ultimo" is the last date already added, so
+// a movement deleted by hand does not come back. Movements already made stay as they are when the rule changes.
+const FREQ = { settimana: ["Ogni settimana", 7, "g", 52 / 12], "2settimane": ["Ogni due settimane", 14, "g", 26 / 12], mese: ["Ogni mese", 1, "m", 1], "2mesi": ["Ogni due mesi", 2, "m", 1 / 2], "3mesi": ["Ogni tre mesi", 3, "m", 1 / 3], "6mesi": ["Ogni sei mesi", 6, "m", 1 / 6], anno: ["Ogni anno", 12, "m", 1 / 12] };
+const addGiorni = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const dataN = (r, k) => { const f = FREQ[r.freq]; return f[2] === "g" ? addGiorni(r.inizio, f[1] * k) : addMesi(r.inizio, f[1] * k); };
+function dateRic(r, fino) {
+  const out = []; if (!FREQ[r.freq]) return out;
+  for (let k = 0; k < 2000; k++) { const d = dataN(r, k); if (d > fino || (r.fine && d > r.fine)) break; if (!r.ultimo || d > r.ultimo) out.push(d); }
+  return out;
+}
+const prossimaRic = r => { for (let k = 0; k < 2000; k++) { const d = dataN(r, k); if (r.fine && d > r.fine) return null; if (!r.ultimo || d > r.ultimo) return d; } return null; };
+const nomeRic = r => r.n || r.s || (r.t === "g" ? "Giroconto" : r.c);
+function generaRicorrenti() {
+  if (!S.data) return;
+  const oggi = todayISO(); let n = 0;
+  (D().ricorrenti || []).forEach(r => {
+    const date = dateRic(r, oggi); if (!date.length) return;
+    date.forEach(d => {
+      const m = { id: "r" + r.id.replace(/[^A-Za-z0-9]/g, "") + d.replace(/-/g, ""), d: d + "T" + (r.ora || "12:00"), t: r.t, c: r.c, e: r.e, ric: r.id };
+      ["s", "n", "a", "a2", "cur", "v"].forEach(k => { if (r[k] != null && r[k] !== "") m[k] = r[k]; });
+      commit({ op: "mov", item: m }); n++;
+    });
+    commit({ op: "ric", item: Object.assign({}, r, { ultimo: date[date.length - 1] }) });
+  });
+  if (n) toast(n === 1 ? "Aggiunto 1 movimento ricorrente" : `Aggiunti ${n} movimenti ricorrenti`);
+}
+function ricForm(id) {
+  const r = (D().ricorrenti || []).find(x => x.id === id); if (!r) return;
+  const pros = prossimaRic(r);
+  openSheet(`<h2>${esc(nomeRic(r))}</h2><div class="small">${r.t === "e" ? "Entrata" : r.t === "g" ? "Giroconto" : "Uscita"} ricorrente${r.t === "g" ? `, da ${esc(r.a || "?")} a ${esc(r.a2 || "?")}` : `, ${esc(r.c)}${r.s ? " › " + esc(r.s) : ""}`}. ${pros ? "Prossima: " + dmy(pros) : "Finita"}</div>
+    <form class="form" id="rf"><label>Importo${r.cur ? " in " + esc(r.cur) : ""}<input id="r-v" inputmode="decimal" value="${inNum(r.cur ? r.v : r.e)}"></label>
+      <label>Quando<select id="r-f">${opt(Object.keys(FREQ).map(k => [k, FREQ[k][0]]), r.freq)}</select></label>
+      <label>Dal<input id="r-i" type="date" value="${esc(r.inizio)}"></label><label>Fino al (facoltativo)<input id="r-fine" type="date" value="${esc(r.fine || "")}"></label>
+      ${r.t !== "g" ? `<label>Categoria<select id="r-c">${opt(catList(r.t).map(c => c.nome), r.c)}</select></label><label>Conto<select id="r-a"><option value="">Nessuno</option>${opt(nomiConti(), r.a || "")}</select></label>` : ""}
+      <label class="full">Nota<input id="r-n" value="${esc(r.n || "")}"></label>
+      <div class="note full">Le modifiche valgono per i prossimi movimenti; quelli già aggiunti restano come sono. Se sposti "Dal" nel passato non vengono aggiunti movimenti prima dell'ultimo già fatto.</div>
+      <div class="actions full"><button type="button" class="btn danger" data-ricstop>Interrompi</button><button class="btn primary">Salva</button></div></form>`);
+  $("#rf [data-ricstop]").onclick = ev => { const b = ev.currentTarget; if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tocca ancora: i movimenti fatti restano"; return; } closeSheet(); commit({ op: "delric", id: r.id }, "Ricorrenza interrotta"); };
+  $("#rf").onsubmit = ev => {
+    ev.preventDefault();
+    const v = num("r-v"); if (!(v > 0)) return toast("Scrivi l'importo");
+    const x = Object.assign({}, r, { freq: val("r-f"), inizio: val("r-i") || r.inizio, n: val("r-n") });
+    const fine = val("r-fine"); if (fine) x.fine = fine; else delete x.fine;
+    if (x.fine && x.fine < x.inizio) return toast("La data di fine è prima dell'inizio");
+    if (r.cur) { x.v = r2(v); x.e = r2(v * (r.e / r.v || fx(r.cur))); } else x.e = r2(v);
+    if ($("#r-c")) { x.c = val("r-c"); if (x.c !== r.c) delete x.s; const a = val("r-a"); if (a) x.a = a; else delete x.a; }
+    if (!x.n) delete x.n;
+    closeSheet(); commit({ op: "ric", item: x }, "Ricorrenza salvata"); generaRicorrenti();
+  };
+}
+ROUTES.ricorrenti = () => {
+  const L = (D().ricorrenti || []).map(r => ({ r, p: prossimaRic(r) })).sort((a, b) => (a.p ? 0 : 1) - (b.p ? 0 : 1) || (a.p || "").localeCompare(b.p || "") || nomeRic(a.r).localeCompare(nomeRic(b.r)));
+  const att = L.filter(x => x.p), mese = t => sum(att.filter(x => x.r.t === t), x => x.r.e * FREQ[x.r.freq][3]);
+  return { title: "Movimenti ricorrenti", back: "impostazioni", tab: "home", html: `
+    <section class="hero"><div class="lab"><span>Al mese, in media</span></div>
+      <div class="tot" style="color:var(--down)"><span>uscite fisse</span><b class="num">${eur(mese("u"))}</b></div>
+      <div class="tot" style="color:var(--up)"><span>entrate fisse</span><b class="num">${eur(mese("e"))}</b></div></section>
+    <div class="group">${L.map(({ r, p }) => `<button class="row" data-act="ric" data-id="${esc(r.id)}"><span class="ico" style="background:${r.t === "g" ? "var(--muted)" : catColor(r.t, r.c)}">${r.t === "g" ? "⇄" : esc(r.c.replace(/[^A-Za-zÀ-ú]/g, "").slice(0, 2))}</span>
+      <div><div class="t1">${esc(nomeRic(r))}</div><div class="t2">${esc(FREQ[r.freq] ? FREQ[r.freq][0] : r.freq)}${p ? ", prossima " + dmy(p) : ", finita"}${r.a ? ", " + esc(r.a) : ""}</div></div>
+      <div class="r"><div class="amt num ${r.t === "e" ? "in" : ""}">${r.t === "e" ? "+" : r.t === "u" ? "−" : ""}${eur(r.e)}</div></div></button>`).join("") || `<div class="empty">Nessun movimento ricorrente. Per crearne uno, nel nuovo movimento scegli "Si ripete".</div>`}</div>
+    <div class="note">I movimenti ricorrenti si aggiungono da soli nel giorno giusto, quando apri l'app. Per crearne uno: <b>+</b>, scrivi il movimento e scegli <b>Si ripete</b>.</div>` };
+};
 function saveMF(asCopy) {
   readMF();
   if (!F.v || F.v <= 0) return toast("Scrivi l'importo");
@@ -997,6 +1068,15 @@ function saveMF(asCopy) {
   if (F.cur !== "EUR") { item.cur = F.cur; item.v = r2(F.v); }
   S.pref.cur = F.cur; if (F.t !== "g" && F.a) S.pref.conto = F.a; save(LS.pref, S.pref);
   if (F.cur !== "EUR" && Math.abs(F.rate - fx(F.cur)) > 1e-6) commit({ op: "config", patch: { cambi: Object.assign({}, CF().cambi, { [F.cur]: r2(F.rate * 100000) / 100000 }) } });
+  if (!F.edit && !asCopy && F.rip && FREQ[F.rip]) {
+    if (F.fino && F.fino < F.date) return toast("La data di fine è prima del movimento");
+    const r = { id: uid("r"), freq: F.rip, inizio: F.date, ora: F.time || "12:00", ultimo: F.date, t: item.t, c: item.c, e: item.e };
+    ["s", "n", "a", "a2", "cur", "v"].forEach(k => { if (item[k] != null) r[k] = item[k]; });
+    if (F.fino) r.fine = F.fino;
+    item.ric = r.id; commit({ op: "ric", item: r });
+    closeSheet(); commit({ op: "mov", item }, `Salvato: si ripete ${FREQ[F.rip][0].toLowerCase()}`); return generaRicorrenti();
+  }
+  if (F.ric && F.edit && !asCopy) item.ric = F.ric;
   closeSheet(); commit({ op: "mov", item }, asCopy ? "Duplicato con la data di oggi" : "Salvato");
 }
 
@@ -2277,7 +2357,7 @@ document.addEventListener("click", async e => {
       F["new" + k] = false; return drawMF(); }
     if (b.hasAttribute("data-fdel")) { if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tocca ancora"; return; } closeSheet(); return commit({ op: "delmov", id: F.id }, "Movimento eliminato"); }
     if (b.hasAttribute("data-fdup")) return saveMF(true);
-    return;
+    if (!b.dataset.act) return;
   }
   if (SF && t.closest("#sf")) {
     const b = t.closest("button"); if (!b) return;
@@ -2331,6 +2411,7 @@ document.addEventListener("click", async e => {
     registra: () => { const pr = { da: act.dataset.da, a: act.dataset.a, c: +act.dataset.c, cur: act.dataset.cur }; act.dataset.conv ? convertiForm(act.dataset.key, pr.cur, pr) : pagamentoForm(act.dataset.key, pr); },
     convertiG: () => convertiForm(act.dataset.key, act.dataset.cur),
     voceamov: () => voceAMovForm(act.dataset.key, act.dataset.vid),
+    ric: () => ricForm(act.dataset.id),
     xlsgruppo: () => { const G = gruppoDa(act.dataset.key); if (G) excelGruppi([G], "Spese comuni - " + G.g.nome.replace(/[\\/:*?"<>|]/g, "") + ".xlsx"); },
     xlscomuni: () => { const L = gruppiTutti(); if (!L.length) return toast("Nessun gruppo"); excelGruppi(L, "Spese comuni - tutti i gruppi.xlsx"); },
     inviti: () => invitiForm(act.dataset.key), gruppoform: () => gruppoForm(act.dataset.key),
@@ -2516,6 +2597,7 @@ async function refresh() {
     S.serale = j.serale; // undefined with a 1.0 script
     autoPrezzi();
     accreditaInteressi();
+    generaRicorrenti();
     caricaGruppi(true);
     if (S.invitoDopo) { const x = S.invitoDopo; S.invitoDopo = null; aggiungiInvito(x); }
   } catch (e) {

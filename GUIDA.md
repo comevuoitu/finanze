@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.6.1. Vale per l'app 2.6.1 e per lo script Google 2.2.
+Versione della guida: 2.7. Vale per l'app 2.7 e per lo script Google 2.2.
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -198,6 +198,18 @@ Come si aggiornano:
 - **A mano:** in **Patrimonio**, **Aggiorna prezzi**, poi **Prendi da Google Finance adesso**, oppure scrivi tu i prezzi.
 
 Per sicurezza, un prezzo che si discosta di più del 30% dal precedente non viene salvato in automatico: di solito vuol dire un codice sbagliato o una valuta diversa. Ogni aggiornamento aggiunge un punto al grafico del Patrimonio.
+
+## Movimenti ricorrenti
+
+Per le spese e le entrate che tornano sempre uguali (affitto, abbonamenti, stipendio, un bonifico al mese verso il conto risparmi):
+
+1. Tocca **+** e scrivi il movimento come al solito, con la data del primo (anche nel passato).
+2. In fondo, in **Si ripete**, scegli ogni quanto: ogni settimana, ogni due settimane, ogni mese, ogni due, tre o sei mesi, ogni anno. Se ha una fine, scrivila in **Fino al**.
+3. **Salva.**
+
+Da quel momento l'app aggiunge il movimento da sola nel giorno giusto, quando la apri: se il primo è nel passato, aggiunge subito anche quelli tra allora e oggi. Il giorno del mese resta quello del primo (il 31 diventa l'ultimo giorno nei mesi più corti). I movimenti aggiunti sono movimenti normali: puoi modificarli o cancellarli uno per uno, e uno cancellato non torna.
+
+In **Impostazioni**, **Movimenti ricorrenti** trovi l'elenco con la prossima data e, in alto, quanto fanno in media al mese le uscite e le entrate fisse. Toccandone uno cambi importo, frequenza, date, categoria, conto e nota (vale per i prossimi; quelli già aggiunti restano), oppure **Interrompi**. Anche aprendo un movimento ricorrente trovi **Modifica la ricorrenza**.
 
 ## Conti e saldi
 
@@ -430,7 +442,7 @@ Fatti utili per aiutare qualcuno a configurare o a risolvere un problema. Non se
 - Struttura di `dati.json`:
   - `movimenti`: ognuno con `id`, `d` (data e ora `AAAA-MM-GGTHH:MM`), `t` (`u` uscita, `e` entrata, `g` giroconto), `c` categoria (`Giroconto` per i giroconti), `s` sottocategoria, `n` nota, `a` conto (per il giroconto: il conto da cui escono i soldi), `a2` (solo giroconto: il conto in cui entrano), `e` importo in euro; facoltativo `rif` (la voce di un gruppo da cui viene: `id del gruppo:id della voce`), facoltativo `x` (solo uscite: l'importo uscito davvero dal conto, quando è diverso dalla spesa, per esempio nelle spese di gruppo); per le valute estere anche `cur` (valuta) e `v` (importo in valuta). I giroconti non entrano in entrate, uscite e statistiche.
   - `categorie`: `u` (uscite) ed `e` (entrate), ognuna con `nome`, `colore`, `sub` (sottocategorie). `conti`: elenco dei conti.
-  - `titoli` (`nome`, `breve`, `isin`, `classe`, `prezzo`, `prezzoAl`, `valuta`, `ticker`, `mantieni`), `acquisti` (`titolo`, `data`, `quote`, `prezzo`, `nota`, facoltativo `conto`), `depositi` (`nome`, `inizio`, `importo`, `tasso`, `scadenza`, `svincolabile`, facoltativi `conto`, `accredito` (`scadenza`, `anno` o `trimestre`), `intMov` (registra gli accrediti nei Movimenti) e `accreditati` (le date già registrate)), `inviti` (i gruppi a cui sei invitato: `k`, `url`, `gid`, `codice`, `io`, `arch`, `cestino`, `aggiunto`; servono a ritrovarli su tutti i tuoi dispositivi), `fondo` (`posizione`, `posizioneAl`, `versato`, `ter`, `anni`, `rendimenti`), `storico` (un punto al giorno del valore di depositi, titoli, carico, fondo, versato e liquidità).
+  - `titoli` (`nome`, `breve`, `isin`, `classe`, `prezzo`, `prezzoAl`, `valuta`, `ticker`, `mantieni`), `acquisti` (`titolo`, `data`, `quote`, `prezzo`, `nota`, facoltativo `conto`), `depositi` (`nome`, `inizio`, `importo`, `tasso`, `scadenza`, `svincolabile`, facoltativi `conto`, `accredito` (`scadenza`, `anno` o `trimestre`), `intMov` (registra gli accrediti nei Movimenti) e `accreditati` (le date già registrate)), `ricorrenti` (i movimenti ricorrenti: `id`, `freq` (`settimana`, `2settimane`, `mese`, `2mesi`, `3mesi`, `6mesi`, `anno`), `inizio`, facoltativo `fine`, `ora`, `ultimo` (l'ultima data già aggiunta) e i campi del movimento: `t`, `c`, `s`, `n`, `a`, `a2`, `e`, `cur`, `v`; i movimenti che ne nascono hanno `ric` con l'id della ricorrenza), `inviti` (i gruppi a cui sei invitato: `k`, `url`, `gid`, `codice`, `io`, `arch`, `cestino`, `aggiunto`; servono a ritrovarli su tutti i tuoi dispositivi), `fondo` (`posizione`, `posizioneAl`, `versato`, `ter`, `anni`, `rendimenti`), `storico` (un punto al giorno del valore di depositi, titoli, carico, fondo, versato e liquidità).
   - `config`: nomi delle sezioni, ritenuta, bollo, tassa sulle plusvalenze, liquidità (`liquidi`: `id`, `nome`, `valore`; per i conti che seguono i movimenti anche `base`, il momento del saldo scritto, `metodi`, i modi di pagamento collegati, e `inclusi`, gli id già compresi nel saldo scritto. Saldo = `valore` + entrate − uscite (o `x`) ± giroconti − acquisti − depositi con data da `base` in poi, esclusi gli `inclusi`), liquidità da investire, obiettivi per classe, soglia, spese mensili e mesi del fondo di emergenza, valute e cambi, data dei prezzi.
 - Regole da rispettare quando si aiuta qualcuno:
   1. Non chiedere mai la chiave a voce alta in un canale pubblico e non scriverla in file che vanno sul sito.
