@@ -2,6 +2,11 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+2.6.1 (08/12/2026)
+- Spese comuni: "Aggiungi ai miei Movimenti" c'è anche nei gruppi a cui sei invitato, per chi usa Finanze con i propri dati (prima solo nei gruppi propri). Il movimento va nei tuoi dati, il gruppo non cambia.
+- Una spesa o un pagamento già nel gruppo si può aggiungere ai propri Movimenti anche dopo, aprendolo; l'app ricorda il collegamento e non lo aggiunge due volte.
+Script Google: non cambia (resta la 2.2).
+
 2.6 (08/12/2026)
 - Patrimonio: pulsante "Nuovo titolo" accanto a "Nuovo acquisto", per aggiungere tutti i titoli che vuoi.
 - Depositi: gli interessi possono essere accreditati alla scadenza, ogni anno o ogni tre mesi. L'app calcola ogni accredito netto di ritenuta e bollo, lo mostra nella linea e, se vuoi, lo registra da sola come entrata "Interessi" nei Movimenti, anche sul conto della linea; per le linee già avviate scegli se registrare anche gli accrediti passati.

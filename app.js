@@ -5,7 +5,7 @@
    any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.6";
+const VERSION = "2.6.1";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
 const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi", linkInviti: "finanze.linkinv" };
@@ -1841,7 +1841,8 @@ function drawSF(focus) {
     <div class="conv" id="sf-st" style="color:${R0.err ? "var(--down)" : "var(--up)"}">${R0.err ? esc(R0.err) : "Il totale torna al centesimo"}</div>
     <div class="form"><label>Data<input id="sf-data" type="date" value="${esc(SF.data)}"></label><label>Categoria<select id="sf-cat"><option value="">Nessuna</option>${opt(cats, SF.cat)}</select></label>
       <label class="full">Note<input id="sf-n" value="${esc(SF.note)}" placeholder="Facoltative"></label>
-      ${G.mio && !SF.id ? `<label class="check full"><input type="checkbox" id="sf-mov" ${SF.mov ? "checked" : ""}> Aggiungi ai miei Movimenti</label>
+      ${SF.id && G.g.voci.some(x => x.id === SF.id) ? `<div class="full">${bottoneMov(G, G.g.voci.find(x => x.id === SF.id))}</div>` : ""}
+      ${haMovimenti() && !SF.id ? `<label class="check full"><input type="checkbox" id="sf-mov" ${SF.mov ? "checked" : ""}> Aggiungi ai miei Movimenti</label>
         ${SF.mov ? `${campiMov("sfm", SF.mcat, SF.msub, SF.mconto, true)}<div class="note full" id="sfm-info"></div>` : ""}` : ""}
       <div class="actions full">${SF.id ? `<button type="button" class="btn danger" data-sfdel>Elimina</button>` : `<button type="button" class="btn" data-close>Annulla</button>`}<button class="btn primary">Salva</button></div></div></form>`);
   $("#sf").onsubmit = ev => { ev.preventDefault(); salvaSF(); };
@@ -1872,6 +1873,7 @@ function salvaSF() {
     if (SF.msub) item.s = SF.msub;
     if (SF.valuta !== "EUR") { item.cur = SF.valuta; item.v = pagato / 100; }
     if (SF.mconto) item.a = SF.mconto;
+    item.rif = G.g.id + ":" + v.id;
     S.pref.gcat = cat; if (SF.mconto) S.pref.conto = SF.mconto; save(LS.pref, S.pref);
     commit({ op: "mov", item }, "Spesa aggiunta, anche nei tuoi Movimenti");
   }
@@ -1883,13 +1885,43 @@ function infoMovSF(r) {
     ? `Nei Movimenti va un'uscita di ${fc(pagato, SF.valuta)}, tutto quello che hai pagato tu.${pagato > mia ? ` Quando ti restituiscono la differenza, registra il pagamento con la spunta: diventa un'entrata.` : ""}`
     : `Non hai pagato tu: adesso nei Movimenti non va niente. Quando restituirai la tua parte (${fc(mia, SF.valuta)}), registra il pagamento con la spunta: diventa un'uscita.`;
 }
+// Adding a group entry to my own Movimenti works in every group, mine or shared with me, as long as I use the app
+// with my own data: the movement goes to my Drive, the group does not change. "rif" remembers which entry it came
+// from, so the same entry is not added twice.
+const haMovimenti = () => !!S.data && !S.guest;
+const rifVoce = (G, v) => G.g.id + ":" + v.id;
+const movDiVoce = (G, v) => haMovimenti() ? MV().find(m => m.rif === rifVoce(G, v)) : null;
+function bottoneMov(G, v) {
+  if (!haMovimenti() || !G.io) return "";
+  const m = movDiVoce(G, v);
+  if (m) return `<div class="note">Nei tuoi Movimenti: ${m.t === "e" ? "entrata" : "uscita"} di ${eur(m.e)} del ${dmy(m.d.slice(0, 10))}.</div>`;
+  const mia = v.tipo === "pagamento" ? (v.pag[G.io] || v.quo[G.io] || 0) : (v.pag[G.io] || 0);
+  return mia ? `<button type="button" class="btn full" data-act="voceamov" data-key="${esc(G.key)}" data-vid="${esc(v.id)}">Aggiungi ai miei Movimenti</button>` : "";
+}
+function voceAMovForm(key, vid) {
+  const G = gruppoDa(key); if (!G) return; const v = G.g.voci.find(x => x.id === vid); if (!v) return;
+  const t = v.tipo === "pagamento" ? (v.pag[G.io] ? "u" : "e") : "u", c = v.tipo === "pagamento" ? (v.pag[G.io] || v.quo[G.io]) : v.pag[G.io];
+  const cat = t === "e" ? (S.pref.rcat || "Rimborsi") : catOf("u", v.cat) ? v.cat : (S.pref.gcat || (catOf("u", "Altro") ? "Altro" : (catList("u")[0] || {}).nome));
+  openSheet(`<h2>Aggiungi ai miei Movimenti</h2><div class="small">${esc(v.tipo === "pagamento" ? "Pagamento" : v.desc)} (${esc(G.g.nome)}), ${dmy(v.data)}</div>
+    <div class="note" style="margin-top:8px">${t === "e" ? `Un'entrata di ${fc(c, v.valuta)}: sono soldi che ti hanno restituito.` : v.tipo === "pagamento" ? `Un'uscita di ${fc(c, v.valuta)}: sono soldi che hai dato.` : `Un'uscita di ${fc(c, v.valuta)}, tutto quello che hai pagato tu. Quando ti restituiscono la differenza, aggiungi anche quel pagamento.`} Il gruppo non cambia.</div>
+    <form class="form" id="vmf">${campiMov("vmm", cat, "", S.pref.conto || "", true, t)}${formActions()}</form>`);
+  $("#vmm-c").onchange = () => { const C = catOf(t, val("vmm-c")); $("#vmm-s").innerHTML = `<option value="">Nessuna</option>${opt(C ? C.sub : [], "")}`; };
+  onForm("vmf", () => {
+    const k = fx(v.valuta), item = { id: uid("m"), d: oraDi(v.data), t, c: val("vmm-c") || (t === "e" ? "Rimborsi" : "Altro"), e: r2(c / 100 * k), rif: rifVoce(G, v),
+      n: v.tipo === "pagamento" ? "Rimborso " + (t === "u" ? "a " + nomeIn(G.g, Object.keys(v.quo)[0], G.io) : "da " + nomeIn(G.g, Object.keys(v.pag)[0], G.io)) + " (" + G.g.nome + ")" : v.desc + " (" + G.g.nome + ")" };
+    if (val("vmm-s")) item.s = val("vmm-s"); if (val("vmm-a")) item.a = val("vmm-a");
+    if (v.valuta !== "EUR") { item.cur = v.valuta; item.v = c / 100; }
+    if (item.a) S.pref.conto = item.a; if (t === "e") S.pref.rcat = item.c; else S.pref.gcat = item.c; save(LS.pref, S.pref);
+    commit({ op: "mov", item }, "Aggiunto ai tuoi Movimenti");
+  });
+}
 function dettaglioVoce(G, v) {
   const g = G.g;
   openSheet(`<h2>${esc(v.tipo === "pagamento" ? "Pagamento" : v.desc)}</h2><div class="small">${dmy(v.data)}${v.cat ? ", " + esc(v.cat) : ""}${v.imp ? ", importata da Splitwise" : ""}</div>
     <div class="big num" style="font-size:30px;margin:8px 0">${fc(v.tot, v.valuta)}</div>
     <div class="group">${g.membri.filter(m => v.pag[m.pid] || v.quo[m.pid]).map(m => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">${esc(nomeIn(g, m.pid, G.io))}</div><div class="t2">${v.pag[m.pid] ? "ha pagato " + fc(v.pag[m.pid], v.valuta) : ""}${v.pag[m.pid] && v.quo[m.pid] ? ", " : ""}${v.quo[m.pid] ? "quota " + fc(v.quo[m.pid], v.valuta) : ""}</div></div>
       <div class="num" style="font-weight:800;color:${Conti.netto(v, m.pid) >= 0 ? OWED : OWE}">${fc(Conti.netto(v, m.pid), v.valuta)}</div></div>`).join("")}</div>
-    ${v.note ? `<div class="note" style="margin-top:10px">${esc(v.note)}</div>` : ""}<div class="actions" style="margin-top:12px"><button class="btn" data-close>Chiudi</button></div>`);
+    ${v.note ? `<div class="note" style="margin-top:10px">${esc(v.note)}</div>` : ""}<div style="margin-top:12px">${bottoneMov(G, v)}</div><div class="actions" style="margin-top:12px"><button class="btn" data-close>Chiudi</button></div>`);
 }
 function pagamentoForm(key, preset, v) {
   const G = gruppoDa(key); if (!G) return;
@@ -1900,7 +1932,8 @@ function pagamentoForm(key, preset, v) {
     <label>Chi ha dato i soldi<select id="pg-da">${opt(mem, p.da)}</select></label><label>A chi<select id="pg-a">${opt(mem, p.a)}</select></label>
     <label>Importo<input id="pg-c" inputmode="decimal" value="${p.c ? inNum(p.c / 100) : ""}"></label><label>Valuta<select id="pg-v">${opt(valute, p.cur)}</select></label>
     <label>Data<input id="pg-d" type="date" value="${esc(p.data)}"></label><label>Note<input id="pg-n" value="${esc(p.note)}"></label>
-    ${G.mio && !v && S.data ? `<label class="check full"><input type="checkbox" id="pg-mov"> Registra anche nei miei Movimenti</label><div class="full" id="pg-box" hidden></div>` : ""}
+    ${haMovimenti() && !v ? `<label class="check full"><input type="checkbox" id="pg-mov"> Registra anche nei miei Movimenti</label><div class="full" id="pg-box" hidden></div>` : ""}
+    ${v ? `<div class="full">${bottoneMov(G, v)}</div>` : ""}
     ${formActions(!!v)}</form>`);
   // what goes into my Movimenti depends on the direction: money I give is an expense, money I get back is an income
   const boxPag = () => {
@@ -1930,6 +1963,7 @@ function pagamentoForm(key, preset, v) {
       if (val("pgm-s")) item.s = val("pgm-s"); if (conto) item.a = conto;
       if (voce.valuta !== "EUR") { item.cur = voce.valuta; item.v = c / 100; }
       if (conto) S.pref.conto = conto; if (t === "e") S.pref.rcat = cat; else S.pref.gcat = cat; save(LS.pref, S.pref);
+      item.rif = g.id + ":" + voce.id;
       commit({ op: "mov", item }, "Pagamento registrato, anche nei tuoi Movimenti");
     }
   }, v ? () => opG(G, { tipo: "elimina", vid: v.id }, "Pagamento eliminato") : null);
@@ -2256,7 +2290,7 @@ document.addEventListener("click", async e => {
       if (m === "percentuali") { const bp = SF.tot ? Conti.dividiPesi(10000, ord.map(pid => ({ pid, w: 1 }))) : {}; SF.val = bp; }
       return drawSF(); }
     if (b.hasAttribute("data-sfdel")) { if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tocca ancora per eliminare"; return; } const G = gruppoDa(SF.key); closeSheet(); return opG(G, { tipo: "elimina", vid: SF.id }, "Spesa eliminata"); }
-    return;
+    if (!b.dataset.act) return;
   }
   const vo = t.closest("[data-voce]"); if (vo) { const [k, id] = vo.dataset.voce.split("|"); return spesaForm(k, id); }
   const gv = t.closest("[data-gv]"); if (gv) { GS.vista = gv.dataset.gv; return render(); }
@@ -2296,6 +2330,7 @@ document.addEventListener("click", async e => {
     spesa: () => spesaForm(act.dataset.key), pagamento: () => pagamentoForm(act.dataset.key),
     registra: () => { const pr = { da: act.dataset.da, a: act.dataset.a, c: +act.dataset.c, cur: act.dataset.cur }; act.dataset.conv ? convertiForm(act.dataset.key, pr.cur, pr) : pagamentoForm(act.dataset.key, pr); },
     convertiG: () => convertiForm(act.dataset.key, act.dataset.cur),
+    voceamov: () => voceAMovForm(act.dataset.key, act.dataset.vid),
     xlsgruppo: () => { const G = gruppoDa(act.dataset.key); if (G) excelGruppi([G], "Spese comuni - " + G.g.nome.replace(/[\\/:*?"<>|]/g, "") + ".xlsx"); },
     xlscomuni: () => { const L = gruppiTutti(); if (!L.length) return toast("Nessun gruppo"); excelGruppi(L, "Spese comuni - tutti i gruppi.xlsx"); },
     inviti: () => invitiForm(act.dataset.key), gruppoform: () => gruppoForm(act.dataset.key),
