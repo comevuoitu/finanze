@@ -5,7 +5,7 @@
    any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.7";
+const VERSION = "2.8";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
 const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi", linkInviti: "finanze.linkinv" };
@@ -96,6 +96,7 @@ const IC = {
   left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  filtro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>',
   dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   ref: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>',
   bank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 9l9-5 9 5M5 9v9M10 9v9M14 9v9M19 9v9M3 20h18"/></svg>',
@@ -622,7 +623,7 @@ ROUTES.emergenza = () => {
 };
 
 // ---------------------------------------------------------------- Movimenti
-const MS = { ym: ymOf(todayISO()), t: "", q: "", a: "", c: "" };
+const MS = { ym: ymOf(todayISO()), t: "", q: "", a: "", c: "", s: "", da: "", al: "" };
 function movRow(m, L) {
   if (m.t === "g") {
     const k = L ? effetto(m, L) : 0;
@@ -642,24 +643,86 @@ function dayGroups(list, limit = 400, L) {
   if (list.length > limit) out += `<div class="empty">Altri ${list.length - limit} movimenti: restringi la ricerca</div>`;
   return out;
 }
+// filters: keyword, type, category and subcategory ("-" = without one), dates; any of keyword, category or dates searches all the months
+const filtriAttivi = () => (MS.c ? 1 : 0) + (MS.da || MS.al ? 1 : 0);
+const conFiltri = () => !!(MS.q.trim() || MS.c || MS.da || MS.al);
+function filtra(list, f) {
+  const q = (f.q || "").trim().toLowerCase();
+  if (q) list = list.filter(m => [m.c, m.s, m.n, m.a, m.a2, m.cur].some(x => x && x.toLowerCase().includes(q)) || String(m.e).includes(q.replace(",", ".")));
+  if (f.t) list = list.filter(m => m.t === f.t);
+  if (f.c) { const [ct, cn] = f.c.split("|"); list = list.filter(m => m.t === ct && m.c === cn && (!f.s || (f.s === "-" ? !m.s : m.s === f.s))); }
+  if (f.da) list = list.filter(m => m.d.slice(0, 10) >= f.da);
+  if (f.al) list = list.filter(m => m.d.slice(0, 10) <= f.al);
+  if (f.a) list = list.filter(m => m.a === f.a || m.a2 === f.a);
+  return list;
+}
+const fineMese = ym => ym + "-" + String(new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate()).padStart(2, "0");
+const PERIODI = [["mese", "Questo mese"], ["m1", "Mese scorso"], ["m3", "Ultimi 3 mesi"], ["anno", "Quest'anno"], ["a1", "Anno scorso"]];
+function periodo(k) {
+  const ym = ymOf(todayISO()), y = +ym.slice(0, 4);
+  return { mese: [ym + "-01", fineMese(ym)], m1: [ymAdd(ym, -1) + "-01", fineMese(ymAdd(ym, -1))], m3: [ymAdd(ym, -2) + "-01", fineMese(ym)], anno: [y + "-01-01", y + "-12-31"], a1: [(y - 1) + "-01-01", (y - 1) + "-12-31"] }[k];
+}
+const periodoDi = (da, al) => PERIODI.find(([k]) => { const [a, z] = periodo(k); return da === a && al === z; });
+const dIt = d => { const x = toDate(d); return x.getDate() + " " + MESI[x.getMonth()] + " " + x.getFullYear(); };
+function etichettaDate(da, al) {
+  const p = periodoDi(da, al); if (p) return p[1];
+  if (da && al && da.slice(8) === "01" && al === fineMese(da.slice(0, 7))) return MESI_L[+da.slice(5, 7) - 1] + " " + da.slice(0, 4);
+  return da && al ? (da === al ? dIt(da) : dIt(da) + " – " + dIt(al)) : da ? "dal " + dIt(da) : "fino al " + dIt(al);
+}
+let FD = null;
+function filtriForm() { FD = { q: MS.q, t: MS.t, c: MS.c, s: MS.s, da: MS.da, al: MS.al }; drawFF(); }
+function leggiFF() { if (!$("#ff")) return; FD.q = $("#k-q").value; FD.da = val("k-da"); FD.al = val("k-al"); }
+function bottoneFF() {
+  const n = filtra(MV(), FD).length, b = $("#k-ok"); if (b) b.textContent = n ? `Mostra ${n} ${n === 1 ? "movimento" : "movimenti"}` : "Nessun movimento";
+  const p = periodoDi(FD.da, FD.al); document.querySelectorAll("#ff [data-kp]").forEach(x => x.setAttribute("aria-pressed", String(!!p && p[0] === x.dataset.kp)));
+}
+function drawFF(versoSub) {
+  const tipi = FD.t === "g" ? [] : FD.t ? [FD.t] : ["u", "e"], [ct, cn] = FD.c ? FD.c.split("|") : [], cat = FD.c ? catOf(ct, cn) : null;
+  const usate = new Set(MV().map(m => m.t + "|" + m.c));
+  const catChips = t => catList(t).filter(c => !c.nascosta || usate.has(t + "|" + c.nome)).map(c => `<button type="button" data-kc="${esc(t + "|" + c.nome)}" aria-pressed="${FD.c === t + "|" + c.nome}"><span class="dot" style="background:${c.colore}"></span>${esc(c.nome)}</button>`).join("");
+  const tipo = (k, l) => `<button type="button" data-kt="${k}" aria-pressed="${FD.t === k}">${l}</button>`;
+  openSheet(`<form id="ff" autocomplete="off"><h2>Filtra i movimenti</h2>
+    <div class="form" style="margin-top:8px"><label class="full">Parola chiave<input id="k-q" type="search" value="${esc(FD.q)}" placeholder="Nota, categoria, conto o importo" enterkeyhint="search"></label></div>
+    <div class="fl">Tipo</div><div class="chips">${tipo("", "Tutti")}${tipo("u", "Uscite")}${tipo("e", "Entrate")}${tipo("g", "Giroconti")}</div>
+    <div class="fl">Periodo</div><div class="chips">${PERIODI.map(([k, l]) => `<button type="button" data-kp="${k}" aria-pressed="false">${l}</button>`).join("")}</div>
+    <div class="form"><label>Dal<input id="k-da" type="date" value="${esc(FD.da)}"></label><label>Al<input id="k-al" type="date" value="${esc(FD.al)}"></label></div>
+    ${tipi.length ? `<div class="fl">Categoria</div>` + tipi.map(t => `${tipi.length > 1 ? `<div class="small" style="margin:8px 0 6px">${t === "u" ? "Uscite" : "Entrate"}</div>` : ""}<div class="chips">${catChips(t) || '<span class="small">Nessuna categoria</span>'}</div>
+      ${cat && ct === t && cat.sub.length ? `<div class="subf"><div class="small">Sottocategorie di ${esc(cn)}</div><div class="chips"><button type="button" data-ks="" aria-pressed="${!FD.s}">Tutte</button>${cat.sub.map(x => `<button type="button" data-ks="${esc(x)}" aria-pressed="${FD.s === x}">${esc(x)}</button>`).join("")}<button type="button" data-ks="-" aria-pressed="${FD.s === "-"}">Senza sottocategoria</button></div></div>` : ""}`).join("") : ""}
+    <div class="actions fbar"><button type="button" class="btn" data-kz>Azzera</button><button class="btn primary" id="k-ok">Mostra</button></div></form>`);
+  bottoneFF();
+  if (versoSub) { const sb = $("#ff .subf"); if (sb) sb.scrollIntoView({ block: "nearest" }); }
+  const f = $("#ff");
+  f.oninput = () => { leggiFF(); bottoneFF(); };
+  f.onsubmit = e => { e.preventDefault(); leggiFF(); if (FD.da && FD.al && FD.da > FD.al) [FD.da, FD.al] = [FD.al, FD.da]; Object.assign(MS, FD); closeSheet(); render(); };
+  f.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.kt !== undefined) { leggiFF(); FD.t = d.kt; if (FD.c && (FD.t === "g" || (FD.t && !FD.c.startsWith(FD.t + "|")))) FD.c = FD.s = ""; return drawFF(); }
+    if (d.kc !== undefined) { leggiFF(); FD.c = FD.c === d.kc ? "" : d.kc; FD.s = ""; return drawFF(true); }
+    if (d.ks !== undefined) { leggiFF(); FD.s = d.ks; return drawFF(); }
+    if (d.kp) { leggiFF(); const [a, z] = periodo(d.kp); if (FD.da === a && FD.al === z) FD.da = FD.al = ""; else { FD.da = a; FD.al = z; } $("#k-da").value = FD.da; $("#k-al").value = FD.al; return bottoneFF(); }
+    if (d.kz !== undefined) { FD = { q: "", t: "", c: "", s: "", da: "", al: "" }; return drawFF(); }
+  };
+}
 ROUTES.movimenti = () => {
-  const q = MS.q.trim().toLowerCase();
-  let list = q ? MV().filter(m => [m.c, m.s, m.n, m.a, m.a2, m.cur].some(x => x && x.toLowerCase().includes(q)) || String(m.e).includes(q.replace(",", "."))) : mvMonth(MS.ym);
-  if (MS.t) list = list.filter(m => m.t === MS.t);
-  if (MS.a) list = list.filter(m => m.a === MS.a || m.a2 === MS.a);
+  const q = MS.q.trim().toLowerCase(), fil = conFiltri(), nf = filtriAttivi();
+  let list = fil ? filtra(MV(), MS) : filtra(mvMonth(MS.ym), { t: MS.t, a: MS.a });
+  const attivi = [MS.c ? `<button data-kx="c" aria-pressed="true" aria-label="Togli il filtro della categoria">${esc(MS.c.split("|")[1] + (MS.s ? " › " + (MS.s === "-" ? "senza sottocategoria" : MS.s) : ""))} ✕</button>` : "",
+    MS.da || MS.al ? `<button data-kx="p" aria-pressed="true" aria-label="Togli il filtro delle date">${esc(etichettaDate(MS.da, MS.al))} ✕</button>` : "",
+    fil ? `<button data-kx="tutto">Azzera tutto</button>` : ""].join("");
   const T = totals(list);
   const months = Array.from({ length: 6 }, (_, i) => ymAdd(MS.ym, i - 5));
   const trio = `<div class="trio"><div><span>Entrate</span><b class="num up">${eur(T.e)}</b></div><div><span>Uscite</span><b class="num">${eur(T.u)}</b></div><div><span>Saldo</span><b class="num ${T.s < 0 ? "down" : ""}">${sgn(T.s)}</b></div></div>`;
   return { title: "Movimenti", tab: "home", html: `
     <section class="month banner" aria-label="Entrate e uscite del mese">
-      ${q ? `<div class="head"><b>Ricerca</b><span class="small">${list.length} movimenti in tutti i mesi</span></div>${trio}`
+      ${fil ? `<div class="head"><b>${nf ? "Filtri" : "Ricerca"}</b><span class="small">${list.length} ${list.length === 1 ? "movimento" : "movimenti"}${MS.da || MS.al ? "" : " in tutti i mesi"}</span></div>${trio}`
         : `<div class="mswitch"><button data-ym="-1" aria-label="Mese prima">${IC.left}</button><b>${ymLabel(MS.ym)}</b><button data-ym="1" aria-label="Mese dopo">${IC.right}</button></div>${trio}
       ${barsSVG(months.map(m => { const t = totals(mvMonth(m)); return { label: MESI[+m.slice(5) - 1], title: ymLabel(m), vals: [t.e, t.u], dim: m !== MS.ym, key: "#mmese/" + m }; }), [{ name: "Entrate", color: "var(--up)" }, { name: "Uscite", color: "var(--bar2)" }], { h: 104, label: "Entrate e uscite degli ultimi 6 mesi", hint: "" })}`}
     </section>
-    <div class="search"><input id="q" type="search" placeholder="Cerca in tutti i movimenti" value="${esc(MS.q)}" autocomplete="off"></div>
+    <div class="search"><input id="q" type="search" placeholder="Cerca nei movimenti" value="${esc(MS.q)}" autocomplete="off" enterkeyhint="search"><button class="btn fbtn" data-act="filtra" aria-label="Filtra${nf ? ", " + nf + (nf === 1 ? " filtro attivo" : " filtri attivi") : ""}">${IC.filtro}Filtra${nf ? `<span class="badge">${nf}</span>` : ""}</button></div>
+    ${fil ? `<div class="filters attivi">${attivi}</div>` : ""}
     <div class="filters"><button data-mt="" aria-pressed="${!MS.t}">Tutti</button><button data-mt="u" aria-pressed="${MS.t === "u"}">Uscite</button><button data-mt="e" aria-pressed="${MS.t === "e"}">Entrate</button>${MV().some(m => m.t === "g") ? `<button data-mt="g" aria-pressed="${MS.t === "g"}">Giroconti</button>` : ""}
       ${D().conti.map(a => `<button data-ma="${esc(a)}" aria-pressed="${MS.a === a}">${esc(a)}</button>`).join("")}</div>
-    <div class="group">${list.length ? dayGroups(list) : `<div class="empty">Nessun movimento ${q ? "trovato" : "in " + ymLabel(MS.ym)}.<br><br><button class="btn primary" data-act="add">${IC.plus} Aggiungi movimento</button></div>`}</div>` };
+    <div class="group">${list.length ? dayGroups(list) : `<div class="empty">Nessun movimento ${fil ? "trovato" : "in " + ymLabel(MS.ym)}.<br><br><button class="btn primary" data-act="add">${IC.plus} Aggiungi movimento</button></div>`}</div>` };
 };
 
 ROUTES.home = (...a) => ROUTES.movimenti(...a);
@@ -923,6 +986,18 @@ function installBox() {
 // With a mouse and keyboard the panel takes the focus (the first field), and gives it back when it closes.
 const TASTIERA = matchMedia("(pointer: fine)");
 let primaDelPannello = null;
+// The on-screen keyboard. Where the browser does not shrink the page for it, the height it covers (--kb) is added at the foot of
+// the page and of the panels, so that what lies under it can still be scrolled into view; a field hidden by it is brought into view.
+const VV = window.visualViewport;
+if (VV) {
+  let kb = -1;
+  const tastiera = () => { const k = Math.max(0, Math.round(innerHeight - VV.height - VV.offsetTop)), v = k > 80 ? k : 0; if (v !== kb) { kb = v; document.documentElement.style.setProperty("--kb", v + "px"); } };
+  VV.addEventListener("resize", tastiera); VV.addEventListener("scroll", tastiera); tastiera();
+  document.addEventListener("focusin", e => {
+    const el = e.target; if (TASTIERA.matches || !el.matches || !el.matches("input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea, select")) return;
+    setTimeout(() => { if (document.activeElement !== el) return; const r = el.getBoundingClientRect(); if (r.bottom > VV.offsetTop + VV.height - 12 || r.top < VV.offsetTop) el.scrollIntoView({ block: "center", behavior: "smooth" }); }, 350);
+  });
+}
 function openSheet(html) {
   const sh = $("#sheet"), gia = sh.classList.contains("open");
   if (!gia) primaDelPannello = document.activeElement;
@@ -2381,7 +2456,8 @@ document.addEventListener("click", async e => {
   const bg = t.closest(".bg[data-tip]"); if (bg) { const tip = bg.closest(".chart").parentElement.querySelector(".bartip"); if (tip) tip.textContent = bg.dataset.tip; return; }
   const rg = t.closest("[data-range]"); if (rg) { S.pref.range = rg.dataset.range; save(LS.pref, S.pref); return render(); }
   const ym = t.closest("[data-ym]"); if (ym) { MS.ym = ymAdd(MS.ym, +ym.dataset.ym); return render(); }
-  const mt = t.closest("[data-mt]"); if (mt) { MS.t = mt.dataset.mt; return render(); }
+  const mt = t.closest("[data-mt]"); if (mt) { MS.t = mt.dataset.mt; if (MS.c && (MS.t === "g" || (MS.t && !MS.c.startsWith(MS.t + "|")))) MS.c = MS.s = ""; return render(); }
+  const kx = t.closest("[data-kx]"); if (kx) { const k = kx.dataset.kx; if (k === "c" || k === "tutto") MS.c = MS.s = ""; if (k === "p" || k === "tutto") MS.da = MS.al = ""; if (k === "tutto") MS.q = ""; return render(); }
   const ma = t.closest("[data-ma]"); if (ma) { MS.a = MS.a === ma.dataset.ma ? "" : ma.dataset.ma; return render(); }
   const per = t.closest("[data-per]"); if (per) { ST.per = per.dataset.per; return render(); }
   const sym = t.closest("[data-sym]"); if (sym) { ST.ym = ymAdd(ST.ym, +sym.dataset.sym); return render(); }
@@ -2394,7 +2470,7 @@ document.addEventListener("click", async e => {
   const act = t.closest("[data-act]"); if (!act) return;
   const a = act.dataset.act;
   const A = {
-    add: () => movForm(null), prezzi: prezziForm, gfin: fetchPrezzi, gfx: fetchCambi, newacq: () => acqForm(null, act.dataset.t), edittit: () => titForm(act.dataset.id), newtit: () => titForm(null),
+    add: () => movForm(null), filtra: filtriForm, prezzi: prezziForm, gfin: fetchPrezzi, gfx: fetchCambi, newacq: () => acqForm(null, act.dataset.t), edittit: () => titForm(act.dataset.id), newtit: () => titForm(null),
     newdep: () => depForm(null), depcfg: depCfgForm, fondopos: fondoPosForm, fondoanni: fondoAnniForm, fondoinfo: fondoInfoForm, liquidi: liquidiForm, dainv: daInvForm, obiettivi: obiettiviForm, emerg: emergForm,
     nomi: nomiForm, newcat: () => catForm(act.dataset.t, null), conti: contiForm, valute: valuteForm, mmimport: () => $("#mmfile").click(),
     sheet: () => { toast("Aggiorno il foglio…"); updateSheet(true); },

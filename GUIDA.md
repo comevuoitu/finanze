@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.7. Vale per l'app 2.7 e per lo script Google 2.2.
+Versione della guida: 2.8. Vale per l'app 2.8 e per lo script Google 2.2.
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -144,7 +144,7 @@ Disinstallare non cancella i dati: stanno sul tuo Google Drive. Reinstallando ba
 
 In basso ci sono quattro sezioni e, al centro, il pulsante **+**. Il **+** aggiunge un movimento; dentro un gruppo di spese comuni aggiunge una spesa del gruppo.
 
-- **Movimenti** (la prima pagina): in alto il riquadro del mese con entrate, uscite, saldo e le barre degli ultimi sei mesi. Le frecce cambiano mese; toccando una barra vai a quel mese. Sotto ci sono la ricerca, i filtri per tipo e per conto e l'elenco giorno per giorno. Tocca un movimento per modificarlo, duplicarlo o eliminarlo.
+- **Movimenti** (la prima pagina): in alto il riquadro del mese con entrate, uscite, saldo e le barre degli ultimi sei mesi. Le frecce cambiano mese; toccando una barra vai a quel mese. Sotto ci sono la ricerca con il tasto **Filtra**, i filtri per tipo e per conto e l'elenco giorno per giorno. Tocca un movimento per modificarlo, duplicarlo o eliminarlo.
 - **Statistiche:** mese, anno o tutto il periodo; grafico entrate e uscite; ciambella e classifica delle categorie. Tocca una categoria per vedere le sue sottocategorie; tocca una sottocategoria per vederla **mese per mese** (per esempio quanto spendi in caffè ogni mese), con la media mensile e il riepilogo anno per anno.
 - **Comuni:** i gruppi di spese comuni (vedi "Spese comuni" più sotto).
 - **Patrimonio:** il valore di tutto (depositi, titoli, fondo pensione, liquidità) con il grafico nel tempo. Scorri il dito sul grafico per leggere il valore di un giorno. Sotto, la divisione del patrimonio, i titoli con quote, valore e guadagno, e gli strumenti: Ribilanciamento, Fondo di emergenza, Piano di accumulo, Dove risparmiare. Fino alla versione 1.3 c'era anche una sezione Investimenti: ora è tutto qui.
@@ -198,6 +198,21 @@ Come si aggiornano:
 - **A mano:** in **Patrimonio**, **Aggiorna prezzi**, poi **Prendi da Google Finance adesso**, oppure scrivi tu i prezzi.
 
 Per sicurezza, un prezzo che si discosta di più del 30% dal precedente non viene salvato in automatico: di solito vuol dire un codice sbagliato o una valuta diversa. Ogni aggiornamento aggiunge un punto al grafico del Patrimonio.
+
+## Cercare e filtrare i movimenti
+
+Nella pagina Movimenti, la casella **Cerca nei movimenti** cerca una parola in tutti i mesi: nella nota, nella categoria, nella sottocategoria, nel conto o nell'importo.
+
+Per cercare in modo più preciso tocca **Filtra**, accanto alla ricerca. Nel pannello puoi combinare:
+
+- **Parola chiave**, come nella ricerca;
+- **Tipo**: tutti, uscite, entrate o giroconti;
+- **Periodo**: questo mese, mese scorso, ultimi 3 mesi, quest'anno, anno scorso, oppure le date che vuoi in **Dal** e **Al**;
+- **Categoria**: toccandone una si aprono le sue sottocategorie, con **Tutte** e **Senza sottocategoria**. Toccala di nuovo per toglierla.
+
+Il tasto in fondo dice quanti movimenti trovi mentre scegli; toccalo per vederli. **Azzera** toglie tutti i filtri del pannello.
+
+Con un filtro attivo, il riquadro in alto mostra entrate, uscite e saldo dei soli movimenti trovati. Sotto la ricerca compaiono i filtri attivi: tocca la **✕** per toglierne uno, oppure **Azzera tutto** per tornare al mese. Il tasto **Filtra** mostra quanti filtri sono attivi. I tasti Uscite, Entrate e dei conti sotto la ricerca funzionano anche insieme ai filtri.
 
 ## Movimenti ricorrenti
 
@@ -420,6 +435,7 @@ La versione dello script è scritta nella prima riga di commento di `Code.gs`. L
 | Il foglio Google non mostra un dato nuovo | In **Impostazioni** tocca **Aggiorna il foglio Google adesso**. |
 | Gli importi sono tutti puntini | È attivo l'occhio in alto: toccalo per mostrarli. |
 | Android dice "Questa app non può essere installata" | In Chrome cancella i dati del sito dell'app e riprova. Se succede ancora, avvisa chi gestisce l'app. |
+| Con la tastiera aperta non vedi i campi o i pulsanti sotto | Scorri il pannello o la pagina: dalla 2.8 sotto la tastiera c'è lo spazio per farlo, e il campo in cui scrivi viene portato in vista. Se succede ancora, aggiorna l'app. |
 | Dopo un aggiornamento vedi ancora la versione vecchia | Chiudi del tutto l'app e riaprila, anche due volte. La versione è scritta in **Impostazioni**. |
 
 ## Riferimento tecnico (per assistenti AI e per chi è curioso)
