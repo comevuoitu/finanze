@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.9. Vale per l'app 2.9 e per lo script Google 2.3 (va bene anche la 2.2).
+Versione della guida: 2.10. Vale per l'app 2.10 e per lo script Google 2.4 (va bene anche la 2.2, se non usi i prezzi aggiornati ogni sera).
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -177,7 +177,7 @@ Per averla come un'app vera anche sul computer, installala (vedi il passo 4, Mac
 - **Fondo pensione:** in **Patrimonio**, la riga del fondo: **Aggiorna posizione** (posizione e versato dall'area riservata), **Modifica anni** (dagli estratti annuali: versato, risultato, valore quota), **Rendimenti e costi** (TER e confronto con il benchmark).
 - **Liquidità:** in **Patrimonio**, la riga Liquidità, **Aggiorna saldi**: i saldi dei conti e i soldi da investire. Un conto può anche aggiornarsi da solo con i movimenti: vedi "Conti e saldi".
 - **Ribilanciamento:** in **Patrimonio**, **Ribilanciamento**: imposta gli obiettivi per classe (devono fare 100%) e la liquidità da investire; l'app dice quanto comprare di ogni titolo. Un titolo segnato "resta com'è" non viene toccato.
-- **Fondo di emergenza:** in **Patrimonio**, **Fondo di emergenza**: spese mensili e mesi di copertura. L'app propone la media delle tue uscite degli ultimi 12 mesi.
+- **Fondo di emergenza:** in **Patrimonio**, **Fondo di emergenza**: spese mensili, mesi di copertura e quali soldi ne fanno parte. Scegli uno o più **conti** e uno o più **depositi**; finché non scegli, l'app non ne conta nessuno. Un conto o un deposito aggiunto dopo resta fuori finché non lo selezioni. L'app propone la media delle tue uscite degli ultimi 12 mesi.
 - **Dove risparmiare:** in **Statistiche** (oppure in **Patrimonio**, sezione Strumenti) tocca **Dove risparmiare**. L'app usa gli ultimi 12 mesi interi: entrate e uscite medie, quanto resta al mese, spese fisse e variabili, e le piccole spese frequenti che pesano di più. Su ogni spesa variabile c'è un cursore: spostalo per vedere quanto risparmieresti riducendola. Tocca "fissa" o "variabile" per cambiare il tipo di una categoria. Se non tutte le tue entrate passano dall'app, tocca **Scrivi le entrate reali**: il calcolo di quanto puoi accantonare diventa giusto.
 - **Piano di accumulo:** in **Patrimonio**, **Piano di accumulo**, oppure dal pulsante in fondo a Dove risparmiare. Scegli quanto versare al mese e per quanti anni: l'app mostra quanto potrebbe diventare con il rendimento ipotizzato, in uno scenario prudente e in uno favorevole, dopo le tasse e in soldi di oggi. Con un obiettivo (per esempio 100.000 €) ti dice quanto serve al mese. Divide anche il versamento tra le classi secondo gli obiettivi del Ribilanciamento. È una simulazione, non una previsione.
 - **Excel:** in **Impostazioni**, **Scarica Excel**: investimenti, movimenti e riepiloghi in un unico file.
@@ -232,7 +232,7 @@ All'inizio i saldi della liquidità si scrivono a mano. Ogni conto può anche **
 
 1. In **Patrimonio**, tocca la riga **Liquidità**, poi un conto e **Correggi o collega** (oppure **Nuovo conto**).
 2. Scrivi il **saldo vero**, come lo vedi in banca, e la data a cui si riferisce. La data proposta è oggi: il saldo riparte da quel numero e contano solo i movimenti fatti da quel momento. Se scrivi una data passata, vale come saldo della fine di quel giorno e l'app aggiunge i movimenti venuti dopo; prima di salvare ti dice quanto fa oggi.
-3. Lascia la spunta **Aggiorna il saldo con i movimenti** e scegli i **modi di pagamento che passano da qui**: per esempio carta di debito e bonifici per il conto corrente. Contanti, buoni pasto e simili lasciali fuori, oppure fanne un conto a sé.
+3. Lascia la spunta **Aggiorna il saldo con i movimenti** e scegli i **modi di pagamento che passano da qui**: per esempio carta di debito e bonifici per il conto corrente. Il nome del conto stesso è già selezionato e non si può togliere: i movimenti registrati con quel nome contano sempre. Contanti, buoni pasto e simili lasciali fuori, oppure fanne un conto a sé.
 4. **Salva.**
 
 Da quel momento cambiano il saldo:
@@ -252,6 +252,24 @@ Da quel momento cambiano il saldo:
 - **Questo conto è fermo** vuol dire che non segue i movimenti: tocca **Collegalo ai movimenti**.
 
 Alla pagina arrivi anche da **Movimenti**, scegliendo il conto tra i filtri. **Correggi o collega** apre le impostazioni del conto. Rinominando un conto si aggiornano anche movimenti, acquisti e depositi che lo usano.
+
+### Conti deposito con interessi
+
+Un conto deposito da cui puoi prendere i soldi quando vuoi (come quello di Revolut) si aggiunge da **Patrimonio**, **Depositi**, **Senza scadenza**, **Aggiungi**. Scrivi nome e saldo, poi:
+
+- **Interesse annuo lordo %**, come lo indica la banca;
+- **Accreditati**: ogni giorno, ogni mese o ogni anno;
+- **Scadenza (facoltativa)**: se la scrivi, gli interessi si fermano quel giorno; vuota vuol dire sempre svincolabile.
+
+L'app calcola gli interessi ogni giorno sul saldo della sera, toglie la ritenuta (quella scritta in **Depositi**, **Ritenuta e bollo**) e li aggiunge da sola al saldo. Il bollo non è compreso. Nella pagina del conto gli interessi sono raccolti in righe **Interessi**; non diventano entrate nei Movimenti. Quando la banca cambia il tasso, scrivi quello nuovo: vale da oggi, gli interessi già maturati restano. Per versare o prelevare usa un **giroconto**. Gli interessi si possono attivare su qualsiasi conto che segue i movimenti, con la spunta **Dà interessi**.
+
+### Dove conta un conto
+
+Nelle impostazioni di ogni conto, **Dove conta** ha tre scelte:
+
+- **Nella mia liquidità**: entra nella liquidità e nel patrimonio;
+- **Tra i depositi**: entra nel patrimonio con i depositi, ma non nella liquidità;
+- **Non contarlo**: vedi saldo e movimenti, ma non entra né nella liquidità né nel patrimonio. È la scelta per un **conto comune**.
 
 Nei giroconti ci sono due voci speciali, che non sono conti: **Spese comuni** (soldi anticipati per altri o restituiti nei gruppi) e **Investimenti** (soldi che vanno o tornano da titoli e depositi, quando non li registri da lì).
 
@@ -466,7 +484,7 @@ Fatti utili per aiutare qualcuno a configurare o a risolvere un problema. Non se
   - `movimenti`: ognuno con `id`, `d` (data e ora `AAAA-MM-GGTHH:MM`), `t` (`u` uscita, `e` entrata, `g` giroconto), `c` categoria (`Giroconto` per i giroconti), `s` sottocategoria, `n` nota, `a` conto (per il giroconto: il conto da cui escono i soldi), `a2` (solo giroconto: il conto in cui entrano), `e` importo in euro; facoltativo `rif` (la voce di un gruppo da cui viene: `id del gruppo:id della voce`), facoltativo `x` (solo uscite: l'importo uscito davvero dal conto, quando è diverso dalla spesa, per esempio nelle spese di gruppo); per le valute estere anche `cur` (valuta) e `v` (importo in valuta). I giroconti non entrano in entrate, uscite e statistiche.
   - `categorie`: `u` (uscite) ed `e` (entrate), ognuna con `nome`, `colore`, `sub` (sottocategorie). `conti`: elenco dei conti.
   - `titoli` (`nome`, `breve`, `isin`, `classe`, `prezzo`, `prezzoAl`, `valuta`, `ticker`, `mantieni`), `acquisti` (`titolo`, `data`, `quote`, `prezzo`, `nota`, facoltativo `conto`), `depositi` (`nome`, `inizio`, `importo`, `tasso`, `scadenza`, `svincolabile`, facoltativi `conto`, `accredito` (`scadenza`, `anno` o `trimestre`), `intMov` (registra gli accrediti nei Movimenti) e `accreditati` (le date già registrate)), `ricorrenti` (i movimenti ricorrenti: `id`, `freq` (`settimana`, `2settimane`, `mese`, `2mesi`, `3mesi`, `6mesi`, `anno`), `inizio`, facoltativo `fine`, `ora`, `ultimo` (l'ultima data già aggiunta) e i campi del movimento: `t`, `c`, `s`, `n`, `a`, `a2`, `e`, `cur`, `v`; i movimenti che ne nascono hanno `ric` con l'id della ricorrenza), `inviti` (i gruppi a cui sei invitato: `k`, `url`, `gid`, `codice`, `io`, `arch`, `cestino`, `aggiunto`; servono a ritrovarli su tutti i tuoi dispositivi), `fondo` (`posizione`, `posizioneAl`, `versato`, `ter`, `anni`, `rendimenti`), `storico` (un punto al giorno del valore di depositi, titoli, carico, fondo, versato e liquidità).
-  - `config`: nomi delle sezioni, ritenuta, bollo, tassa sulle plusvalenze, liquidità (`liquidi`: `id`, `nome`, `valore`; per i conti che seguono i movimenti anche `base`, il momento del saldo scritto, `metodi`, i modi di pagamento collegati, e `inclusi`, gli id già compresi nel saldo scritto. Saldo = `valore` + entrate − uscite (o `x`) ± giroconti − acquisti − depositi con data da `base` in poi, esclusi gli `inclusi`), liquidità da investire, obiettivi per classe, soglia, spese mensili e mesi del fondo di emergenza, valute e cambi, data dei prezzi.
+  - `config`: nomi delle sezioni, ritenuta, bollo, tassa sulle plusvalenze, fondo di emergenza (`fondoEm`: gli id dei `conti` e dei `depositi` scelti), liquidità (`liquidi`: `id`, `nome`, `valore`; `conta`, `depositi` o `no` se non entra nella liquidità; `tasso`, `ogni`, `scadInt` e `resto` per gli interessi; per i conti che seguono i movimenti anche `base`, il momento del saldo scritto, `metodi`, i modi di pagamento collegati, e `inclusi`, gli id già compresi nel saldo scritto. Saldo = `valore` + entrate − uscite (o `x`) ± giroconti − acquisti − depositi con data da `base` in poi, esclusi gli `inclusi`), liquidità da investire, obiettivi per classe, soglia, spese mensili e mesi del fondo di emergenza, valute e cambi, data dei prezzi.
 - Regole da rispettare quando si aiuta qualcuno:
   1. Non chiedere mai la chiave a voce alta in un canale pubblico e non scriverla in file che vanno sul sito.
   2. Non modificare `dati.json` a mano mentre l'app è aperta su un dispositivo: si rischia di perdere modifiche. Per correggere dati, usare l'app; per tornare indietro, usare i backup.

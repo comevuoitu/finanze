@@ -173,7 +173,8 @@ button.row:active, a.row:active { background: var(--raise); }
 .day { display: flex; justify-content: space-between; font-size: 13px; font-weight: 750; color: var(--muted); padding: 10px 14px 6px; background: var(--raise); border-top: 1px solid var(--line2); }
 .day:first-child { border-top: 0; }
 /* account page: the bar with the balance stays under the title while the movements scroll */
-.contobox { display: grid; gap: 10px; }
+.contobox { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.titolino { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
 .saldob { position: sticky; top: calc(var(--toph, 58px) - 1px); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 16px; background: #003153; color: #fff; border: 1px solid #1b5a85; box-shadow: 0 6px 18px rgba(0, 25, 45, .22); }
 .saldob > div:first-child { min-width: 0; }
 .saldob .sb1 { font-size: 12.5px; font-weight: 650; color: #b9d0e2; }
@@ -181,6 +182,12 @@ button.row:active, a.row:active { background: var(--raise); }
 .saldob .sbv { font-size: 21px; font-weight: 800; white-space: nowrap; }
 .saldob .sbv.down { color: #ff9d92; }
 .row .sdopo { color: var(--ink); opacity: .78; }
+.chips button.fisso[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chips button[hidden] { display: none; }
+.scelte .row { grid-template-columns: auto minmax(0, 1fr) auto; min-height: 48px; }
+.spunta { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--muted); display: grid; place-items: center; }
+[aria-checked="true"] > .spunta { background: var(--accent); border-color: var(--accent); }
+[aria-checked="true"] > .spunta::after { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(--accent-ink); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 .row .tardi { color: var(--warn); }
 .row.qui { background: var(--raise); box-shadow: inset 3px 0 0 var(--accent); }
 .row.segno { background: var(--accent-soft); border-top: 1px solid var(--line2); }

@@ -2,9 +2,13 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
-Script Google 2.3 (23/12/2026)
-- Con i prezzi aggiornati ogni sera, il punto del grafico del Patrimonio usa il saldo calcolato dei conti collegati, come l'app, e non l'ultimo saldo scritto a mano.
-L'app non cambia. Script Google: DA AGGIORNARE solo se usi "Prezzi aggiornati ogni sera"; altrimenti la 2.2 va bene.
+2.10 (23/12/2026)
+- Corretto un errore importante: un movimento (o un'altra modifica) aggiunto mentre l'app stava ancora salvando quello precedente poteva andare perso. Ora ogni modifica resta in lista finché Google non conferma di averla salvata. Aggiorna l'app su tutti i dispositivi.
+- Conti deposito con interessi: tasso, accredito ogni giorno, mese o anno, scadenza facoltativa. Gli interessi netti si aggiungono al saldo da soli.
+- Per ogni conto scegli dove conta: nella liquidità, tra i depositi, oppure da nessuna parte (per i conti comuni).
+- Fondo di emergenza: scegli tu quali conti e quali depositi contare, uno per uno. Prima l'app contava tutta la liquidità. La scelta va fatta una volta.
+- Collegando un conto ai movimenti, tra i modi di pagamento si vede anche il conto stesso, già selezionato: i suoi movimenti contano sempre. Prima era nascosto e sembrava mancare.
+Script Google 2.4: DA AGGIORNARE solo se usi "Prezzi aggiornati ogni sera". Il punto serale del grafico del Patrimonio usa i saldi calcolati, gli interessi e le stesse scelte dell'app. Altrimenti la 2.2 va bene.
 
 2.9 (23/12/2026)
 - Pagina di un conto (Patrimonio, Liquidità, tocca il conto): sotto ogni movimento c'è il saldo dopo quel movimento, e una barra ferma in alto mostra il saldo nel punto in cui sei mentre scorri. I saldi scritti a mano si vedono nella lista, con la differenza rispetto ai movimenti.
