@@ -2,6 +2,12 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+2.11 (23/12/2026)
+- Patrimonio: sotto l'elenco c'è il tasto "Aggiungi conto". Nel modulo scegli se il conto sta dentro la liquidità, fuori dalla liquidità o se non va contato.
+- Un conto fuori dalla liquidità, per esempio un conto deposito senza scadenza, ha una riga sua in Patrimonio con il suo tasso, invece di finire dentro la sezione dei depositi. I conti non contati si vedono in un riquadro a parte.
+- Se per l'errore di salvataggio corretto nella 2.10 una modifica è rimasta su un solo dispositivo, l'app la manda a Google al primo avvio, quando è ancora possibile. Apri l'app su tutti i dispositivi.
+Script Google: non cambia (vedi la 2.10).
+
 2.10 (23/12/2026)
 - Corretto un errore importante: un movimento (o un'altra modifica) aggiunto mentre l'app stava ancora salvando quello precedente poteva andare perso. Ora ogni modifica resta in lista finché Google non conferma di averla salvata. Aggiorna l'app su tutti i dispositivi.
 - Conti deposito con interessi: tasso, accredito ogni giorno, mese o anno, scadenza facoltativa. Gli interessi netti si aggiungono al saldo da soli.

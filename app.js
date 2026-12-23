@@ -5,7 +5,7 @@
    any later version: see LICENSE. It comes with no warranty. */
 
 // ---------------------------------------------------------------- config & state
-const VERSION = "2.10";
+const VERSION = "2.11";
 // Browser storage is shared by every app on the same site (e.g. several apps on one github.io address):
 // all keys of this app start with "finanze." and nothing else is ever read, written or removed.
 const LS = { cfg: "finanze.cfg", cache: "finanze.cache", pref: "finanze.pref", gruppi: "finanze.gruppi", coda: "finanze.gcoda", inviti: "finanze.inviti", cambi: "finanze.cambi", linkInviti: "finanze.linkinv" };
@@ -243,7 +243,8 @@ function calc(data = S.data) {
   });
   const saldi = saldiConti(data), attivo = l => l.base && l.tasso > 0 && (!l.scadInt || l.scadInt > today);
   const contiDep = (c.liquidi || []).filter(l => doveConta(l) === "depositi").map(l => { const v = saldi[l.id], lordo = attivo(l) ? v * l.tasso : 0; return { id: l.id, nome: l.nome, v, tasso: attivo(l) ? l.tasso : 0, scadInt: l.scadInt || "", base: l.base || "", lordo, netto: lordo * (1 - c.ritenuta) }; });
-  const depTot = sum(dep, d => d.importo) + sum(contiDep, x => x.v);
+  const lineeTot = sum(dep, d => d.importo), depTot = lineeTot + sum(contiDep, x => x.v); // depTot: everything outside the liquidity that is not titles or pension
+  const contiNo = (c.liquidi || []).filter(l => doveConta(l) === "no").map(l => ({ id: l.id, nome: l.nome, v: saldi[l.id] }));
   // fondo pensione: one row per year, last row is the current year by difference
   const f = data.fondo, righe = []; let prev = 0, prevQ = null;
   (f.anni || []).forEach(a => {
@@ -262,7 +263,7 @@ function calc(data = S.data) {
   const liquidi = sum((c.liquidi || []).filter(l => doveConta(l) === "liquidita"), l => saldi[l.id]), daInv = c.daInvestire || 0;
   const investito = depTot + titValore + f.posizione, liquidita = liquidi + daInv, patrimonio = investito + liquidita;
   const R = { tit, titValore, titCarico, titGain: titValore - titCarico, titGainPct: titCarico ? (titValore - titCarico) / titCarico : 0,
-    dep, contiDep, depTot, depTasso: depTot ? (sum(dep, d => d.importo * d.tasso) + sum(contiDep, x => x.lordo)) / depTot : 0, depLordo: sum(dep, d => d.lordo) + sum(contiDep, x => x.lordo), depNetto: sum(dep, d => d.netto) + sum(contiDep, x => x.netto),
+    dep, contiDep, contiNo, lineeTot, depTot, depTasso: lineeTot ? sum(dep, d => d.importo * d.tasso) / lineeTot : 0, depLordo: sum(dep, d => d.lordo), depNetto: sum(dep, d => d.netto),
     fondo, liquidi, daInv, investito, liquidita, patrimonio, saldi };
   R.gainTot = R.titGain + fondo.risultato; R.baseTot = titCarico + f.versato; R.gainTotPct = R.baseTot ? R.gainTot / R.baseTot : 0;
   R.ribil = ribilancia(data, R);
@@ -297,7 +298,7 @@ function ribilancia(data, R) {
 // Until they are chosen nothing is assumed: "scelto" is false and the pages ask.
 function emergenza(data, R) {
   const c = data.config, f = c.fondoEm, scelto = !!f, inC = l => scelto && (f.conti || []).includes(l.id), inD = d => scelto && (f.depositi || []).includes(d.id);
-  const conti = (c.liquidi || []).map(l => ({ id: l.id, nome: l.nome, v: R.saldi[l.id] || 0, si: inC(l), t: { depositi: "conto deposito", no: "non contato nel tuo patrimonio" }[doveConta(l)] || "" }));
+  const conti = (c.liquidi || []).map(l => ({ id: l.id, nome: l.nome, v: R.saldi[l.id] || 0, si: inC(l), t: { depositi: "fuori dalla liquidità", no: "non contato nel tuo patrimonio" }[doveConta(l)] || "" }));
   const depositi = R.dep.map(d => ({ id: d.id, nome: d.nome || "Deposito", v: d.importo, si: inD(d), libero: !!d.svincolabile || d.scaduto, scadenza: d.scadenza }));
   const necessario = (c.spesaMensile || 0) * (c.mesiCopertura || 0);
   const liqContati = sum(conti.filter(x => x.si), x => x.v), depContati = sum(depositi.filter(x => x.si), x => x.v);
@@ -550,7 +551,7 @@ ROUTES.patrimonio = () => {
   const rl = { "1m": "1M", "3m": "3M", "6m": "6M", "1a": "1A", tutto: "Tutto" };
   const deltaDefault = hasHist ? `${chip(ch, sgn(ch) + " (" + spct(chp) + ")")}<span class="when">${S.pref.range === "tutto" ? "da " + dmy(pts[0].d) : "nel periodo"}</span>`
     : `${chip(R.gainTot, sgn(R.gainTot) + " (" + spct(R.gainTotPct) + ")")}<span class="when">guadagno sugli investimenti</span>`;
-  const parts = [[nomi("depositi"), R.depTot, CLASS_COL[0], "#depositi"], [nomi("titoli"), R.titValore, CLASS_COL[1], "#patrimonio"], [nomi("fondo"), R.fondo.posizione, CLASS_COL[2], "#fondo"], ["Liquidità", R.liquidita, CLASS_COL[3], "#liquidita"]];
+  const parts = [[nomi("depositi"), R.lineeTot, CLASS_COL[0], "#depositi"]].concat(R.contiDep.map((x, i) => [x.nome, x.v, CLASS_COL[4 + i % 2], "#conto/" + x.id, x]), [[nomi("titoli"), R.titValore, CLASS_COL[1], "#patrimonio"], [nomi("fondo"), R.fondo.posizione, CLASS_COL[2], "#fondo"], ["Liquidità", R.liquidita, CLASS_COL[3], "#liquidita"]]);
   const em = R.emerg, rb = R.ribil, buy = rb.rows.filter(r => r.nota === "Compra").sort((a, b) => b.diff - a.diff)[0], sell = rb.rows.filter(r => r.nota === "Servirebbe vendere")[0];
   return { title: "Patrimonio", tab: "patrimonio", html: `
     <section class="hero" aria-label="Patrimonio complessivo">
@@ -562,7 +563,9 @@ ROUTES.patrimonio = () => {
     </section>
     <div class="alloc" aria-hidden="true">${parts.map(p => `<span style="flex:${Math.max(p[1], 0)};background:${p[2]}"></span>`).join("")}</div>
     <div class="group">${parts.map(p => `<a class="row" ${p[3] === "#patrimonio" ? 'href="#patrimonio" data-act="scrolltit"' : `href="${p[3]}"`}><span class="dot" style="background:${p[2]}"></span><div><div class="t1">${esc(p[0])}</div><div class="t2">${pct(R.patrimonio ? p[1] / R.patrimonio : 0, 1)} del patrimonio</div></div><div class="r"><div class="v num">${eur(p[1])}</div>${
-      p[3] === "#patrimonio" ? `<div>${chip(R.titGain, spct(R.titGainPct))}</div>` : p[3] === "#fondo" ? `<div>${chip(R.fondo.risultato, spct(R.fondo.pct))}</div>` : p[3] === "#depositi" ? `<div class="t2">${pct(R.depTasso)} lordo</div>` : `<div class="t2">${c.liquidi.length} conti</div>`}</div></a>`).join("")}</div>
+      p[3] === "#patrimonio" ? `<div>${chip(R.titGain, spct(R.titGainPct))}</div>` : p[3] === "#fondo" ? `<div>${chip(R.fondo.risultato, spct(R.fondo.pct))}</div>` : p[3] === "#depositi" ? `<div class="t2">${pct(R.depTasso)} lordo</div>` : p[4] ? `<div class="t2">${p[4].tasso ? pct(p[4].tasso) + " lordo" : "conto"}</div>` : `<div class="t2">${(n => n === 1 ? "1 conto" : n + " conti")(c.liquidi.filter(l => doveConta(l) === "liquidita").length)}</div>`}</div></a>`).join("")}</div>
+    ${R.contiNo.length ? `<div><div class="titolino"><b>Non contati nel patrimonio</b></div><div class="group">${R.contiNo.map(x => `<a class="row" href="#conto/${esc(x.id)}" style="grid-template-columns:minmax(0,1fr) auto auto"><div class="t1">${esc(x.nome)}</div><div class="v num">${eur(x.v)}</div>${IC.chev}</a>`).join("")}</div></div>` : ""}
+    <div class="actions"><button class="btn" data-act="contoliq">${IC.plus} Aggiungi conto</button></div>
     <div class="sec-h" id="sec-titoli"><h2>${esc(nomi("titoli"))}</h2><span class="small num">${R.tit.length ? chip(R.titGain, sgn(R.titGain) + " (" + spct(R.titGainPct) + ")") : ""}</span></div>
     <div class="actions"><button class="btn primary" data-act="prezzi">${IC.ref} Aggiorna prezzi</button><button class="btn" data-act="newacq">${IC.plus} Nuovo acquisto</button><button class="btn" data-act="newtit">${IC.plus} Nuovo titolo</button></div>
     <div class="group">${R.tit.map(titRow).join("") || `<div class="empty">Nessun titolo. Aggiungi gli ETF o le azioni che hai, poi i loro acquisti.<br><br><button class="btn primary" data-act="newtit">${IC.plus} Aggiungi un titolo</button></div>`}
@@ -611,21 +614,20 @@ ROUTES.titolo = id => {
 ROUTES.depositi = () => {
   const R = calc(), c = CF();
   return { title: nomi("depositi"), back: "investimenti", tab: "patrimonio", html: `
-    <section class="hero"><div class="lab"><span>Totale depositi</span></div><div class="big num">${bigNum(R.depTot)}</div>
+    <section class="hero"><div class="lab"><span>Totale depositi</span></div><div class="big num">${bigNum(R.lineeTot)}</div>
       <div class="delta num"><span class="chip up">+${eur(R.depNetto)} l'anno</span><span class="when">interesse netto stimato</span></div>
       ${R.dep.some(d => d.accredito && d.accredito !== "scadenza") ? `<div class="small">Interessi già accreditati: ${eur(sum(R.dep, d => accreditati(d)))}</div>` : ""}</section>
     <div class="stats"><div class="stat"><span>Tasso medio lordo</span><b class="num">${pct(R.depTasso)}</b></div><div class="stat"><span>Interesse lordo annuo</span><b class="num">${eur(R.depLordo)}</b></div>
       <div class="stat"><span>Ritenuta</span><b class="num">${pct(c.ritenuta, 0)}</b></div><div class="stat"><span>Bollo annuo</span><b class="num">${pct(c.bollo, 1)}</b></div></div>
-    <div class="sec-h"><h2>Senza scadenza</h2><button data-act="contoliq" data-tipo="deposito">Aggiungi</button></div>
-    <div class="group">${R.contiDep.map(x => `<a class="row" href="#conto/${esc(x.id)}" style="grid-template-columns:minmax(0,1fr) auto auto"><div><div class="t1">${esc(x.nome)}</div><div class="t2">${x.tasso ? pct(x.tasso) + " lordo" + (x.scadInt ? ", fino al " + dmy(x.scadInt) : ", svincolabile") : "senza interessi"}</div></div><div class="r"><div class="v num">${eur(x.v)}</div>${x.netto ? `<div class="t2 num">+${eur(x.netto)} netti l'anno</div>` : ""}</div>${IC.chev}</a>`).join("") || '<div class="empty">I conti deposito da cui puoi prendere i soldi quando vuoi: gli interessi si aggiungono da soli.</div>'}</div>
-    <div class="sec-h"><h2>Linee con scadenza</h2><button data-act="newdep">Aggiungi</button></div>
+    <div class="sec-h"><h2>Linee</h2><button data-act="newdep">Aggiungi</button></div>
     <div class="group">${R.dep.sort((a, b) => a.scadenza.localeCompare(b.scadenza)).map(d => {
       const done = d.durata ? Math.min(1, Math.max(0, 1 - d.mesiAlla / d.durata)) : 1;
       return `<button class="row" data-dep="${esc(d.id)}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">${esc(d.nome)}</div><div class="t2">${pct(d.tasso)} lordo, scade il ${dmy(d.scadenza)}${d.svincolabile ? ", svincolabile" : ""}${d.accredito === "anno" ? ", interessi ogni anno" : d.accredito === "trimestre" ? ", interessi ogni tre mesi" : ""}</div>
         <div class="bar" style="margin-top:8px"><i style="width:${(done * 100).toFixed(1)}%"></i></div><div class="t2" style="margin-top:4px">${d.scaduto ? "Scaduto" : `mancano ${d.mesiAlla} mesi su ${d.durata}`}</div></div>
         <div class="r"><div class="v num">${eur(d.importo)}</div><div class="t2 num">+${eur(d.netto)} netti l'anno</div>${d.accredito && d.accredito !== "scadenza" && accreditati(d) ? `<div class="t2 num">${eur(accreditati(d))} già accreditati</div>` : ""}</div></button>`; }).join("") || '<div class="empty">Nessun deposito</div>'}</div>
     <div class="note"><p>Interesse netto stimato = interesse lordo meno ritenuta e bollo, su base annua. È una stima semplice, senza capitalizzazione.</p><p>Ogni linea può avere gli interessi alla scadenza oppure accreditati ogni anno o ogni tre mesi (lo scegli aprendo la linea): in quel caso l'app li calcola, netti di ritenuta e bollo, e li può registrare come entrate nei Movimenti, anche sul conto della linea. I depositi non entrano nei guadagni dei titoli.</p></div>
-    <button class="btn" data-act="depcfg">Ritenuta e bollo</button>` };
+    <div class="note"><p>Un conto deposito senza scadenza, da cui prendi i soldi quando vuoi, è un conto a parte: ha la sua riga in Patrimonio e calcola gli interessi da solo.</p></div>
+    <div class="actions"><button class="btn" data-act="contoliq" data-tipo="deposito">${IC.plus} Conto deposito senza scadenza</button><button class="btn" data-act="depcfg">Ritenuta e bollo</button></div>` };
 };
 ROUTES.fondo = () => {
   const R = calc(), F = R.fondo, f = D().fondo;
@@ -663,7 +665,7 @@ ROUTES.liquidita = () => {
     <section class="hero"><div class="lab"><span>Liquidità totale</span></div><div class="big num">${bigNum(R.liquidita)}</div></section>
     <div class="group">${c.liquidi.filter(l => doveConta(l) === "liquidita").map(l => rigaL(l)).join("")}
       <div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t1">Da investire</div><div class="t2">entra nel ribilanciamento</div></div><div class="v num">${eur(c.daInvestire)}</div></div></div>
-    ${[["depositi", "Tra i depositi"], ["no", "Non contati nella tua liquidità"]].map(([k, t]) => { const x = c.liquidi.filter(l => doveConta(l) === k); return x.length ? `<div><div class="titolino"><b>${t}</b><span class="small num">${eur(sum(x, l => R.saldi[l.id]))}</span></div><div class="group">${x.map(l => rigaL(l)).join("")}</div></div>` : ""; }).join("")}
+    ${[["depositi", "Fuori dalla liquidità, nel patrimonio"], ["no", "Non contati"]].map(([k, t]) => { const x = c.liquidi.filter(l => doveConta(l) === k); return x.length ? `<div><div class="titolino"><b>${t}</b><span class="small num">${eur(sum(x, l => R.saldi[l.id]))}</span></div><div class="group">${x.map(l => rigaL(l)).join("")}</div></div>` : ""; }).join("")}
     <div class="actions"><button class="btn primary" data-act="liquidi">Aggiorna saldi</button><button class="btn" data-act="contoliq">${IC.plus} Nuovo conto</button></div>
     <div class="note"><p>Tocca un conto per vedere il saldo movimento per movimento. Con <b>Correggi o collega</b> gli fai seguire i movimenti: scrivi una volta il saldo vero e scegli quali modi di pagamento passano da lì (per esempio la carta di debito e i bonifici). Da quel momento entrate, uscite, giroconti e acquisti di titoli pagati da quel conto aggiornano il saldo da soli.</p>
       <p>Quando controlli la banca e il numero non torna, scrivi il saldo vero: diventa il nuovo punto di partenza. Assumo che i soldi sui conti e quelli da investire siano diversi dai depositi vincolati.</p></div>` };
@@ -1503,7 +1505,7 @@ function contoLiqForm(id, collega, tipo) {
     <label class="full">Nome<input id="lq-n" value="${esc(L.nome)}" placeholder="es. Conto corrente"></label>
     <label>Saldo vero<input id="lq-v" inputmode="decimal" value="${inNum(sal)}"></label><label>Alla data<input id="lq-d" type="date" max="${todayISO()}" value="${todayISO()}"></label>
     <div class="note full" id="lq-info" aria-live="polite"></div>
-    <div class="full"><div class="fl" style="margin-top:0">Dove conta</div><div class="chips">${[["liquidita", "Nella mia liquidità"], ["depositi", "Tra i depositi"], ["no", "Non contarlo"]].map(([k, t]) => `<button type="button" data-dove="${k}" aria-pressed="${dove === k}">${t}</button>`).join("")}</div>
+    <div class="full"><div class="fl" style="margin-top:0">Dove conta</div><div class="chips">${[["liquidita", "Dentro la liquidità"], ["depositi", "Fuori dalla liquidità"], ["no", "Non contarlo"]].map(([k, t]) => `<button type="button" data-dove="${k}" aria-pressed="${dove === k}">${t}</button>`).join("")}</div>
       <div class="small" id="lq-dovet" style="margin-top:8px"></div></div>
     <label class="check full"><input type="checkbox" id="lq-segui" ${segueOra ? "checked" : ""}> Aggiorna il saldo con i movimenti</label>
     <div class="full" id="lq-box" ${segueOra ? "" : "hidden"}><div class="fl" style="margin-top:0">Modi di pagamento che passano da qui</div>
@@ -1534,7 +1536,7 @@ function contoLiqForm(id, collega, tipo) {
   };
   const spiega = () => {
     const { x, v, segui, cambiato, oggi, dt } = leggi(), el = $("#lq-info"); if (!el) return;
-    $("#lq-dovet").textContent = { liquidita: "Fa parte della liquidità e del patrimonio.", depositi: "Fa parte del patrimonio, insieme ai depositi, ma non della liquidità.", no: "Vedi saldo e movimenti, ma non entra né nella liquidità né nel patrimonio. Va bene per un conto comune." }[dove];
+    $("#lq-dovet").textContent = { liquidita: "Fa parte della liquidità e del patrimonio.", depositi: "Ha una riga sua nel patrimonio, ma non fa parte della liquidità. Va bene per un conto deposito.", no: "Vedi saldo e movimenti, ma non entra né nella liquidità né nel patrimonio. Va bene per un conto comune." }[dove];
     $("#lq-intl").hidden = !segui; $("#lq-intb").hidden = !segui || !$("#lq-int").checked;
     $("#lq-intt").textContent = (x.tasso > 0 && v > 0 ? `Circa ${eur(v * x.tasso * (1 - rit) / 12)} netti al mese. ` : "") + `Si calcolano ogni giorno sul saldo, tolta la ritenuta del ${pct(rit, 0)}, e si aggiungono da soli. Il bollo non è compreso.`;
     if (v == null) { el.textContent = "Scrivi il saldo che vedi in banca."; return; }
@@ -1619,11 +1621,11 @@ ROUTES.conto = id => {
   const st = storiaConto(L), righe = st.righe.slice(0, CP.n), sal = saldiConti()[id], nMov = st.righe.filter(r => !r.segno && !r.int).length, dopo = L.base ? st.righe.slice(0, st.righe.findIndex(r => r.segno)).filter(r => !r.int).length : 0, intTot = sum(st.righe.filter(r => r.int), r => r.k), resto = st.righe.length - righe.length;
   CP.voci = L.base ? righe : [];
   const ult = st.righe.find(r => r.segno);
-  return { title: L.nome, back: doveConta(L) === "depositi" ? "depositi" : "liquidita", tab: "patrimonio", html: `
+  return { title: L.nome, back: doveConta(L) === "liquidita" ? "liquidita" : "patrimonio", tab: "patrimonio", html: `
     <section class="hero"><div class="lab"><span>Saldo di oggi</span></div><div class="big num">${bigNum(sal)}</div>
       <div class="small">${L.base ? `${eur(L.valore)} scritti il ${quando(L.base)}${dopo ? `, poi ${dopo === 1 ? "1 movimento" : dopo + " movimenti"}` : ", nessun movimento dopo"}.` : "Saldo scritto a mano."}</div>
       ${L.base && L.tasso > 0 ? `<div class="small">Interessi al ${pct(L.tasso)} lordo, ${OGNI[L.ogni || "giorno"]}${L.scadInt ? (L.scadInt <= todayISO() ? ", scaduto il " : ", fino al ") + dmy(L.scadInt) : ", sempre svincolabile"}. Già aggiunti: ${eur(intTot / 100)} netti.</div>` : ""}
-      ${doveConta(L) === "no" ? '<div class="small">Non entra nella tua liquidità né nel patrimonio.</div>' : doveConta(L) === "depositi" ? '<div class="small">Conta tra i depositi, non nella liquidità.</div>' : ""}</section>
+      ${doveConta(L) === "no" ? '<div class="small">Non entra nella tua liquidità né nel patrimonio.</div>' : doveConta(L) === "depositi" ? '<div class="small">È fuori dalla liquidità, ma conta nel patrimonio.</div>' : ""}</section>
     ${L.base ? "" : `<div class="callout"><b>Questo conto è fermo</b><span>Non segue i movimenti: ${nMov ? `ne hai ${nMov} con questo conto, ma non cambiano il saldo` : "il saldo cambia solo quando lo scrivi tu"}.</span><button class="btn" data-act="contoliq" data-id="${esc(id)}" data-collega="1">Collegalo ai movimenti</button></div>`}
     ${ult && ult.diff ? `<div class="callout"><b>All'ultimo controllo mancava qualcosa</b><span>Il ${quando(ult.d)} hai scritto ${eur(ult.saldo / 100)}, ma i movimenti facevano ${eur(ult.calcolato / 100)}: ${ult.diff > 0 ? "manca un'entrata o un giroconto in arrivo, oppure un'uscita è sul conto sbagliato" : "manca un'uscita o un giroconto in partenza, oppure un'entrata è sul conto sbagliato"}. Scorri i movimenti prima di quel giorno e confronta il saldo con la banca.</span></div>` : ""}
     <div class="actions"><button class="btn primary" data-act="contoliq" data-id="${esc(id)}">Correggi o collega</button></div>
@@ -1677,14 +1679,14 @@ function sheetTables() {
   const R = calc(), c = CF(), f = D().fondo;
   const T = [];
   T.push({ nome: "Riepilogo", titolo: "Patrimonio al " + dmy(todayISO()) + ", prezzi al " + dmy(c.datiAl), h: ["Voce", "Valore", "Peso sul totale investito", "Versato o di carico", "Guadagno €", "Guadagno %"], f: ["", "eur", "pct", "eur", "eur", "pct"], rows: [
-    [nomi("depositi"), R.depTot, R.depTot / R.investito, "", "", ""], [nomi("titoli"), R.titValore, R.titValore / R.investito, R.titCarico, R.titGain, R.titGainPct], [nomi("fondo"), R.fondo.posizione, R.fondo.posizione / R.investito, R.fondo.versato, R.fondo.risultato, R.fondo.pct],
+    [nomi("depositi"), R.lineeTot, R.lineeTot / R.investito, "", "", ""], ...R.contiDep.map(x => [x.nome, x.v, x.v / R.investito, "", "", ""]), [nomi("titoli"), R.titValore, R.titValore / R.investito, R.titCarico, R.titGain, R.titGainPct], [nomi("fondo"), R.fondo.posizione, R.fondo.posizione / R.investito, R.fondo.versato, R.fondo.risultato, R.fondo.pct],
     ["Totale investito", R.investito, 1, "", "", ""], ["Liquidi su conto", R.liquidi, "", "", "", ""], ["Liquidità da investire", R.daInv, "", "", "", ""], ["Patrimonio complessivo", R.patrimonio, "", "", "", ""]] });
   T.push({ nome: "Titoli", titolo: nomi("titoli") + ", prezzi al " + dmy(c.datiAl), h: ["Titolo", "ISIN", "Classe", "Quantità", "Prezzo medio di carico", "Valore di carico", "Prezzo di mercato", "Valore di mercato", "Guadagno €", "Guadagno %", "Peso", "Valuta"],
     f: ["", "", "", "n", "eur", "eur", "eur", "eur", "eur", "pct", "pct", ""], rows: R.tit.map(t => [t.nome, t.isin || "", t.classe, t.quote, t.pmc, t.carico, t.prezzo, t.valore, t.gain, t.gainPct, t.peso, t.valuta || "EUR"]).concat([["Totale", "", "", "", "", R.titCarico, "", R.titValore, R.titGain, R.titGainPct, 1, ""]]) });
   T.push({ nome: "Acquisti", titolo: "Registro acquisti", h: ["Data", "Strumento", "Quote", "Prezzo medio", "Importo", "Nota"], f: ["data", "", "n", "eur", "eur", ""],
     rows: D().acquisti.map(a => { const t = D().titoli.find(x => x.id === a.titolo) || {}; return [a.data || a.quando || "", t.nome || "", a.quote, a.prezzo, a.quote * a.prezzo, a.nota || ""]; }) });
   T.push({ nome: "Depositi", titolo: nomi("depositi") + ` (ritenuta ${pct(c.ritenuta, 0)}, bollo ${pct(c.bollo, 1)})`, h: ["Linea", "Data inizio", "Importo", "Tasso annuo lordo", "Scadenza vincolo", "Durata (mesi)", "Svincolabile", "Interesse annuo lordo", "Interesse annuo netto stimato", "Mesi alla scadenza"],
-    f: ["", "data", "eur", "pct", "data", "n", "", "eur", "eur", "n"], rows: R.dep.map(d => [d.nome, d.inizio, d.importo, d.tasso, d.scadenza, d.durata, d.svincolabile ? "Sì" : "No", d.lordo, d.netto, d.mesiAlla]).concat(R.contiDep.map(x => [x.nome, x.base.slice(0, 10), x.v, x.tasso, x.scadInt, "", "Sì", x.lordo, x.netto, ""]), [["Totale", "", R.depTot, R.depTasso, "", "", "", R.depLordo, R.depNetto, ""]]) });
+    f: ["", "data", "eur", "pct", "data", "n", "", "eur", "eur", "n"], rows: R.dep.map(d => [d.nome, d.inizio, d.importo, d.tasso, d.scadenza, d.durata, d.svincolabile ? "Sì" : "No", d.lordo, d.netto, d.mesiAlla]).concat([["Totale", "", R.lineeTot, R.depTasso, "", "", "", R.depLordo, R.depNetto, ""]]) });
   T.push({ nome: "Fondo pensione", titolo: `${f.nome}, ${f.comparto}: posizione ${eur(f.posizione)} al ${dmy(f.posizioneAl)}, versato ${eur(f.versato)}, risultato ${sgn(R.fondo.risultato)} (${spct(R.fondo.pct)})`, h: ["Anno", "Posizione a inizio anno", "Versato nell'anno", "Risultato netto nell'anno", "Posizione a fine anno", "Valore quota a fine anno", "Rendimento del comparto"],
     f: ["", "eur", "eur", "eur", "eur", "n", "pct"], rows: R.fondo.righe.map(r => [r.anno, r.inizio, r.versato, r.risultato, r.fine, r.quota == null ? "n.d." : r.quota, r.rend == null ? "n.d." : r.rend])
       .concat([["", "", "", "", "", "", ""], ["Rendimento medio annuo " + R.fondo.medioLab, R.fondo.medio == null ? "" : R.fondo.medio, "", "", "", "", ""], ["Costi annui (TER)", f.ter || 0, "", "", "", "", ""], ["Costo annuo stimato", R.fondo.costo, "", "", "", "", ""]]),
@@ -2870,6 +2872,9 @@ async function refresh() {
     const prima = S.etag, j = await api("load"); if (j.notFound) return showImport();
     if (j.sheetUrl) S.sheetUrl = j.sheetUrl;
     const memoria = recuperati ? null : load(LS.cache);
+    // same version on Drive, but this device has something newer: a change that a version before 2.10 took off the list without
+    // sending it. Send everything again, once, at the start.
+    if (S.data && !recuperati && j.rev === S.etag && !S.pending.length && !S.inVolo && (S.data.aggiornato || "") > (j.data.aggiornato || "")) { S.pending.push({ op: "salva" }); persistCache(); }
     // if a save went through while this was loading, the answer is older than what I have: a higher number is newer,
     // a lower one is taken only if nothing was saved meanwhile (the script was installed again and counts from the start)
     if (!S.data || j.rev > S.etag || (j.rev !== S.etag && !S.inVolo && S.etag === prima)) { S.data = j.data; S.etag = j.rev; S.pending.forEach(op => apply(S.data, op)); persistCache(); render(); }

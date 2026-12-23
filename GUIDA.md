@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.10. Vale per l'app 2.10 e per lo script Google 2.4 (va bene anche la 2.2, se non usi i prezzi aggiornati ogni sera).
+Versione della guida: 2.11. Vale per l'app 2.11 e per lo script Google 2.4 (va bene anche la 2.2, se non usi i prezzi aggiornati ogni sera).
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -255,7 +255,7 @@ Alla pagina arrivi anche da **Movimenti**, scegliendo il conto tra i filtri. **C
 
 ### Conti deposito con interessi
 
-Un conto deposito da cui puoi prendere i soldi quando vuoi (come quello di Revolut) si aggiunge da **Patrimonio**, **Depositi**, **Senza scadenza**, **Aggiungi**. Scrivi nome e saldo, poi:
+Un conto deposito da cui puoi prendere i soldi quando vuoi (come quello di Revolut) si aggiunge da **Patrimonio**, **Aggiungi conto**, sotto l'elenco. Scrivi nome e saldo, scegli **Fuori dalla liquidità** se non vuoi contarlo lì, metti la spunta **Dà interessi**, poi:
 
 - **Interesse annuo lordo %**, come lo indica la banca;
 - **Accreditati**: ogni giorno, ogni mese o ogni anno;
@@ -267,8 +267,8 @@ L'app calcola gli interessi ogni giorno sul saldo della sera, toglie la ritenuta
 
 Nelle impostazioni di ogni conto, **Dove conta** ha tre scelte:
 
-- **Nella mia liquidità**: entra nella liquidità e nel patrimonio;
-- **Tra i depositi**: entra nel patrimonio con i depositi, ma non nella liquidità;
+- **Dentro la liquidità**: entra nella liquidità e nel patrimonio;
+- **Fuori dalla liquidità**: ha una riga sua in Patrimonio e conta nel totale, ma non nella liquidità;
 - **Non contarlo**: vedi saldo e movimenti, ma non entra né nella liquidità né nel patrimonio. È la scelta per un **conto comune**.
 
 Nei giroconti ci sono due voci speciali, che non sono conti: **Spese comuni** (soldi anticipati per altri o restituiti nei gruppi) e **Investimenti** (soldi che vanno o tornano da titoli e depositi, quando non li registri da lì).
