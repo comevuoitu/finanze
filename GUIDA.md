@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.9. Vale per l'app 2.9 e per lo script Google 2.2.
+Versione della guida: 2.9. Vale per l'app 2.9 e per lo script Google 2.3 (va bene anche la 2.2).
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 

@@ -2,6 +2,10 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+Script Google 2.3 (23/12/2026)
+- Con i prezzi aggiornati ogni sera, il punto del grafico del Patrimonio usa il saldo calcolato dei conti collegati, come l'app, e non l'ultimo saldo scritto a mano.
+L'app non cambia. Script Google: DA AGGIORNARE solo se usi "Prezzi aggiornati ogni sera"; altrimenti la 2.2 va bene.
+
 2.9 (23/12/2026)
 - Pagina di un conto (Patrimonio, Liquidità, tocca il conto): sotto ogni movimento c'è il saldo dopo quel movimento, e una barra ferma in alto mostra il saldo nel punto in cui sei mentre scorri. I saldi scritti a mano si vedono nella lista, con la differenza rispetto ai movimenti.
 - Corretto: cambiando solo il saldo di un conto collegato, il conto ripartiva dalla data vecchia e contava di nuovo i movimenti già compresi. Ora riparte sempre dal numero scritto, e il modulo spiega il conto prima di salvare.

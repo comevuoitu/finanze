@@ -1,5 +1,5 @@
 /**
- * Finanze, script versione 2.2: ponte tra l'app e il tuo Google Drive.
+ * Finanze, script versione 2.3: ponte tra l'app e il tuo Google Drive.
  * Salva i dati in "Finanze/dati.json" e tiene aggiornato il foglio "Finanze (riepilogo)".
  * Copyright (C) 2026 comevuoitu. Software libero con licenza GNU GPL versione 3 o successiva,
  * senza alcuna garanzia: https://www.gnu.org/licenses/gpl-3.0.html
@@ -81,7 +81,7 @@ function writeData_(f, data) {
 function load_() {
   const f = dataFile_();
   if (!f) return out_({ notFound: true });
-  return out_({ data: readData_(f), rev: rev_(), sheetUrl: sheetUrl_(), sheetStale: props_().getProperty('sheetStale') === '1', serale: isSerale_(), script: '2.2' });
+  return out_({ data: readData_(f), rev: rev_(), sheetUrl: sheetUrl_(), sheetStale: props_().getProperty('sheetStale') === '1', serale: isSerale_(), script: '2.3' });
 }
 
 function save_(req) {
@@ -435,6 +435,35 @@ function aggiornamentoSerale() {
     lock.releaseLock();
   }
 }
+// Saldo dei conti al giorno "oggi", con le stesse regole dell'app: un conto collegato parte dal saldo scritto a mano
+// (valore, al momento base) e aggiunge i movimenti, gli acquisti e i depositi venuti dopo.
+function liquidi_(data, oggi, fx) {
+  return (data.config.liquidi || []).reduce(function (tot, L) {
+    let v = L.valore || 0;
+    if (!L.base) return tot + v;
+    const g0 = L.base.slice(0, 10), fine = L.base.slice(-6) === 'T23:59', inclusi = L.inclusi || [];
+    const usa = function (n) { return !!n && (n === L.nome || (L.metodi || []).indexOf(n) >= 0); };
+    const conta = function (id, d) {
+      if (!d) return false;
+      const g = d.slice(0, 10); if (g > oggi) return false;
+      const dopo = fine ? g > g0 : d.length === 10 ? d >= g0 : d >= L.base;
+      return dopo && !(g === g0 && inclusi.indexOf(id) >= 0);
+    };
+    (data.movimenti || []).forEach(function (m) {
+      if (!conta(m.id, m.d)) return;
+      if (m.t === 'e' && usa(m.a)) v += m.e;
+      if (m.t === 'u' && usa(m.a)) v -= m.x != null ? m.x : m.e;
+      if (m.t === 'g') v += (usa(m.a2) ? m.e : 0) - (usa(m.a) ? m.e : 0);
+    });
+    (data.acquisti || []).forEach(function (a) {
+      if (a.conto !== L.nome || !conta(a.id, a.data)) return;
+      const t = data.titoli.filter(function (x) { return x.id === a.titolo; })[0] || {};
+      v -= a.quote * a.prezzo * fx(t.valuta);
+    });
+    (data.depositi || []).forEach(function (x) { if (x.conto === L.nome && conta(x.id, x.inizio)) v -= x.importo; });
+    return tot + Math.round(v * 100) / 100;
+  }, 0);
+}
 // Stessi conti dell'app per il punto del giorno nel grafico
 function snapshot_(data, d) {
   const c = data.config, fx = function (v) { return !v || v === 'EUR' ? 1 : ((c.cambi || {})[v] || 1); };
@@ -447,7 +476,7 @@ function snapshot_(data, d) {
   });
   const r2 = function (v) { return Math.round(v * 100) / 100; };
   const p = { d: d, dep: r2(data.depositi.reduce(function (s, x) { return s + x.importo; }, 0)), tit: r2(tit), car: r2(car), fon: r2(data.fondo.posizione), ver: r2(data.fondo.versato),
-    liq: r2((c.liquidi || []).reduce(function (s, x) { return s + (x.valore || 0); }, 0) + (c.daInvestire || 0)) };
+    liq: r2(liquidi_(data, d, fx) + (c.daInvestire || 0)) };
   data.storico = (data.storico || []).filter(function (x) { return x.d !== d; });
   data.storico.push(p);
   data.storico.sort(function (a, b) { return a.d.localeCompare(b.d); });
