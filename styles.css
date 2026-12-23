@@ -172,6 +172,22 @@ button.row:active, a.row:active { background: var(--raise); }
 /* day groups in the movement list */
 .day { display: flex; justify-content: space-between; font-size: 13px; font-weight: 750; color: var(--muted); padding: 10px 14px 6px; background: var(--raise); border-top: 1px solid var(--line2); }
 .day:first-child { border-top: 0; }
+/* account page: the bar with the balance stays under the title while the movements scroll */
+.contobox { display: grid; gap: 10px; }
+.saldob { position: sticky; top: calc(var(--toph, 58px) - 1px); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 16px; background: #003153; color: #fff; border: 1px solid #1b5a85; box-shadow: 0 6px 18px rgba(0, 25, 45, .22); }
+.saldob > div:first-child { min-width: 0; }
+.saldob .sb1 { font-size: 12.5px; font-weight: 650; color: #b9d0e2; }
+.saldob .sb2 { font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saldob .sbv { font-size: 21px; font-weight: 800; white-space: nowrap; }
+.saldob .sbv.down { color: #ff9d92; }
+.row .sdopo { color: var(--ink); opacity: .78; }
+.row .tardi { color: var(--warn); }
+.row.qui { background: var(--raise); box-shadow: inset 3px 0 0 var(--accent); }
+.row.segno { background: var(--accent-soft); border-top: 1px solid var(--line2); }
+.row.segno .ico { background: var(--accent); color: var(--accent-ink); }
+.row.segno .t2 { white-space: normal; }
+.row.segno.no { background: var(--warn-soft); }
+.row.segno.no .ico { background: var(--warn); color: var(--surface); }
 .amt { font-weight: 800; }
 .amt.in { color: var(--up); }
 

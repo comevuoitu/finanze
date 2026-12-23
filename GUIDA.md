@@ -2,7 +2,7 @@
 
 L'app è a `https://comevuoitu.github.io/finanze/`.
 
-Versione della guida: 2.8. Vale per l'app 2.8 e per lo script Google 2.2.
+Versione della guida: 2.9. Vale per l'app 2.9 e per lo script Google 2.2.
 
 Questa guida è scritta per essere seguita da una persona oppure da un assistente AI che aiuta una persona. Ogni passaggio dice cosa fare, cosa si deve vedere alla fine e cosa fare se non succede. I nomi dei pulsanti sono scritti come compaiono sullo schermo, in italiano e, tra parentesi, in inglese, perché Google può mostrare l'una o l'altra lingua.
 
@@ -230,8 +230,8 @@ In **Impostazioni**, **Movimenti ricorrenti** trovi l'elenco con la prossima dat
 
 All'inizio i saldi della liquidità si scrivono a mano. Ogni conto può anche **seguire i movimenti**, così il saldo si aggiorna da solo.
 
-1. In **Patrimonio**, tocca la riga **Liquidità**, poi un conto (o **Nuovo conto**).
-2. Scrivi il **saldo vero**, come lo vedi in banca, e la data a cui si riferisce (di solito oggi).
+1. In **Patrimonio**, tocca la riga **Liquidità**, poi un conto e **Correggi o collega** (oppure **Nuovo conto**).
+2. Scrivi il **saldo vero**, come lo vedi in banca, e la data a cui si riferisce. La data proposta è oggi: il saldo riparte da quel numero e contano solo i movimenti fatti da quel momento. Se scrivi una data passata, vale come saldo della fine di quel giorno e l'app aggiunge i movimenti venuti dopo; prima di salvare ti dice quanto fa oggi.
 3. Lascia la spunta **Aggiorna il saldo con i movimenti** e scegli i **modi di pagamento che passano da qui**: per esempio carta di debito e bonifici per il conto corrente. Contanti, buoni pasto e simili lasciali fuori, oppure fanne un conto a sé.
 4. **Salva.**
 
@@ -242,9 +242,16 @@ Da quel momento cambiano il saldo:
 - gli **acquisti di titoli** con "Pagato dal conto" (per una vendita, con le quote negative, il ricavato entra nel conto);
 - i **depositi** con "Soldi presi dal conto". Quando una linea scade, aprila e tocca **Scaduto: rimetti … sul conto**: la linea sparisce e i soldi tornano sul conto. Gli interessi registrali come entrata.
 
-**Quando il numero non torna.** Il saldo calcolato è giusto solo se registri tutto quello che passa dal conto. Quando controlli la banca, scrivi il saldo vero (dal conto oppure con **Aggiorna saldi**): l'app ti dice la differenza con quello calcolato e riparte da lì. Niente si conta due volte: quello che era già registrato fino a quel momento resta dentro il saldo scritto.
+**Quando il numero non torna.** Il saldo calcolato è giusto solo se registri tutto quello che passa dal conto. Quando controlli la banca, scrivi il saldo vero (dal conto oppure con **Aggiorna saldi**): l'app ti dice la differenza con quello calcolato e riparte da lì. Niente si conta due volte: quello che era già registrato fino a quel momento resta dentro il saldo scritto. Un movimento con una data futura conta quando arriva il suo giorno.
 
-Toccando un conto vedi i suoi movimenti con il saldo; **Correggi o collega** riapre le impostazioni del conto. Rinominando un conto si aggiornano anche movimenti, acquisti e depositi che lo usano.
+**Il saldo movimento per movimento.** Toccando un conto vedi tutto quello che lo tocca, e sotto ogni importo il saldo dopo quel movimento. La barra blu resta ferma in alto e, mentre scorri, mostra il saldo in quel punto: confrontalo con quello della banca per trovare dove i due numeri si separano.
+
+- Le righe **Saldo scritto da te** sono i saldi che hai scritto a mano. Se i movimenti non portavano a quel numero, la riga è arancione e dice la differenza: il movimento mancante o sbagliato è tra quella riga e il saldo scritto prima. Quando lo sistemi, la differenza va a zero.
+- Prima del primo saldo scritto, i saldi sono ricostruiti all'indietro.
+- **Già nel saldo scritto** vuol dire che hai aggiunto quel movimento dopo aver scritto il saldo, ma con una data precedente: non lo cambia.
+- **Questo conto è fermo** vuol dire che non segue i movimenti: tocca **Collegalo ai movimenti**.
+
+Alla pagina arrivi anche da **Movimenti**, scegliendo il conto tra i filtri. **Correggi o collega** apre le impostazioni del conto. Rinominando un conto si aggiornano anche movimenti, acquisti e depositi che lo usano.
 
 Nei giroconti ci sono due voci speciali, che non sono conti: **Spese comuni** (soldi anticipati per altri o restituiti nei gruppi) e **Investimenti** (soldi che vanno o tornano da titoli e depositi, quando non li registri da lì).
 
@@ -416,7 +423,7 @@ La versione dello script è scritta nella prima riga di commento di `Code.gs`. L
 | "L'indirizzo deve iniziare con https://script.google.com/macros/s/ e finire con /exec" | Hai incollato l'indirizzo sbagliato. Copia quello sotto "Applicazione web" (passo 2, punto 5). |
 | "Chiave sbagliata" | La chiave nell'app è diversa da quella nello script. Controlla maiuscole, minuscole e spazi. |
 | Su un dispositivo (per esempio il computer) non vedi le novità | In **Impostazioni**, in fondo, **Novità e versioni** mostra la versione. Se è vecchia, ricarica la pagina forzando: sul Mac Cmd+Maiusc+R, su Windows Ctrl+F5; sul telefono chiudi l'app del tutto e riaprila. Aggiorna tutti i dispositivi: una versione vecchia non conosce i campi nuovi e, salvando i saldi, può togliere i collegamenti dei conti. |
-| Il saldo calcolato di un conto non torna con la banca | Manca qualche movimento, oppure un modo di pagamento non è collegato al conto giusto. Scrivi il saldo vero: l'app mostra la differenza e riparte da lì. |
+| Il saldo calcolato di un conto non torna con la banca | Manca qualche movimento, oppure un modo di pagamento non è collegato al conto giusto. Tocca il conto in **Liquidità** e scorri: la barra in alto mostra il saldo dopo ogni movimento, da confrontare con la banca. Poi scrivi il saldo vero: l'app mostra la differenza e riparte da lì. |
 | "Nello script manca la chiave: cambiala nella prima riga e ripubblica" | Nello script c'è ancora `SCRIVI-QUI-LA-TUA-CHIAVE`. Mettila, salva e pubblica una nuova versione (vedi "Aggiornare lo script"). |
 | "Risposta non valida: controlla l'indirizzo dello script e che sia pubblicato per Chiunque" | In "Chi ha accesso" non c'è "Chiunque", oppure l'indirizzo non è quello `/exec`. Rifai il passo 2. |
 | "Impossibile aprire il file in questo momento" durante il deployment | Sei collegato con più account Google: rifai il passo 2 in una finestra privata con un solo account. |

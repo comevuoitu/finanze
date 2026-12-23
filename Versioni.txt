@@ -2,6 +2,13 @@ FINANZE - STORICO DELLE VERSIONI
 
 Accanto a ogni versione è indicato se va aggiornato anche lo script su Google (Code.gs).
 
+2.9 (23/12/2026)
+- Pagina di un conto (Patrimonio, Liquidità, tocca il conto): sotto ogni movimento c'è il saldo dopo quel movimento, e una barra ferma in alto mostra il saldo nel punto in cui sei mentre scorri. I saldi scritti a mano si vedono nella lista, con la differenza rispetto ai movimenti.
+- Corretto: cambiando solo il saldo di un conto collegato, il conto ripartiva dalla data vecchia e contava di nuovo i movimenti già compresi. Ora riparte sempre dal numero scritto, e il modulo spiega il conto prima di salvare.
+- Corretto: un movimento registrato con una data futura prima di scrivere il saldo non veniva mai contato. Ora conta quando arriva il suo giorno. Per questo il saldo di un conto può cambiare dopo l'aggiornamento: controllalo con la banca.
+- Un conto che non segue i movimenti ora lo dice chiaramente, con il tasto per collegarlo.
+Script Google: non cambia (resta la 2.2).
+
 2.8 (20/12/2026)
 - Movimenti: accanto alla ricerca c'è il tasto Filtra. Nel pannello si combinano parola chiave, tipo (uscite, entrate, giroconti), periodo (scelte rapide o date dal/al) e categoria; ogni categoria apre le sue sottocategorie, con "Tutte" e "Senza sottocategoria". Il tasto in fondo dice quanti movimenti trova.
 - Con un filtro attivo la lista cerca in tutti i mesi e il riquadro in alto mostra i totali dei movimenti trovati. I filtri attivi si vedono sotto la ricerca e si tolgono con la ✕ o con "Azzera tutto".
